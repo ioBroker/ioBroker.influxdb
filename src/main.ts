@@ -333,7 +333,13 @@ export class InfluxDBAdapter extends Adapter {
             message: (obj: ioBroker.Message) => this.processMessage(obj),
             stateChange: (id: string, state: ioBroker.State | null | undefined): void => {
                 this.config.dbname ||= 'iobroker';
+                const realId = id;
                 id = this._aliasMap[id] ? this._aliasMap[id] : id;
+                // Only the configured source state may write into a series: with subscription to '*' the alias
+                // target itself would be found under the same key and logged too (#609)
+                if (!this._influxDPs[id] || this._influxDPs[id].realId !== realId) {
+                    return;
+                }
                 void this.pushHistory(id, state);
             },
             objectChange: (id: string, obj: ioBroker.Object | null | undefined): void => {
@@ -437,10 +443,11 @@ export class InfluxDBAdapter extends Adapter {
                         }
                         this.clearBlocked(id);
 
+                        const realId = this._influxDPs[id].realId || id;
                         delete this._influxDPs[id];
                         this.log.info(`disabled logging of ${id}`);
                         if (!this._subscribeAll) {
-                            this.unsubscribeForeignStates(id);
+                            this.unsubscribeForeignStates(realId);
                         }
                     }
                 }
