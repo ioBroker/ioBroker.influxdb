@@ -253,6 +253,19 @@ export function isTemporaryServerError(err: unknown): boolean {
 }
 
 /**
+ * Did InfluxDB reject the login, i.e. the token (2.x, 3.x) or the user and password (1.x)?
+ *
+ * @param err whatever was caught
+ * @returns true for an answer with HTTP 401
+ */
+export function isAuthError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') {
+        return false;
+    }
+    return getHttpStatusCode(err as Record<string, any>) === 401;
+}
+
+/**
  * HTTP status of an answer of the server: `statusCode` of the 2.x client's `HttpError`, `res.statusCode`
  * of the 1.x driver's `RequestError`
  *
