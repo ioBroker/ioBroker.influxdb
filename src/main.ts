@@ -84,18 +84,28 @@ interface ResourceRegistry {
 }
 
 /** One entry of the central credential storage of admin (Settings → Credentials), only the used fields */
-interface CredentialValues {
+interface CredentialInfo {
+    /** Object ID, e.g. `system.credentials.influx` */
+    id: string;
+    /** Display name */
     name?: string;
-    login?: string;
-    password?: string;
-    key?: string;
+    /** The credential fields, decrypted: `login`/`password` or `key` */
+    values?: {
+        login?: string;
+        password?: string;
+        key?: string;
+    };
 }
 
-// Central credential storage of adapter-core. It only works with a js-controller that supports it,
-// so it is probed at runtime like the resource registry.
+// Central credential storage of adapter-core (>= 3.4.1). It is probed at runtime like the resource registry,
+// so an older adapter-core only disables this feature.
 interface CredentialsApi {
-    getCredentials?(adapter: Adapter, id: string): Promise<CredentialValues | null | undefined>;
-    subscribeCredentials?(adapter: Adapter, id: string, onChange: () => void): unknown;
+    getCredentials?(adapter: ioBroker.Adapter, id: string): Promise<CredentialInfo | null | undefined>;
+    subscribeCredentials?(
+        adapter: ioBroker.Adapter,
+        id: string,
+        handler: (id: string, credentials: CredentialInfo | null) => void,
+    ): Promise<() => Promise<void>>;
 }
 const { Credentials } = require('@iobroker/adapter-core') as { Credentials?: CredentialsApi };
 
@@ -1031,14 +1041,16 @@ export class InfluxDBAdapter extends Adapter {
     async applyCredential(config: InfluxDBAdapterConfig): Promise<string | null> {
         const id = config.credentialId!;
         if (!Credentials?.getCredentials) {
-            return `The credential "${id}" cannot be read: js-controller is too old for the central credential storage. Please update js-controller or enter the login in the instance settings`;
+            return `The credential "${id}" cannot be read: the installed @iobroker/adapter-core has no central credential storage. Please update the adapter or enter the login in the instance settings`;
         }
-        let values: CredentialValues | null | undefined;
+        let info: CredentialInfo | null | undefined;
         try {
-            values = await Credentials.getCredentials(this, id);
+            info = await Credentials.getCredentials(this, id);
         } catch (e) {
             return `Cannot read the credential "${id}": ${formatError(e)}`;
         }
+        // getCredentials() returns { id, name, type, values }, the fields are in `values`
+        const values = info?.values;
         if (!values) {
             return `The credential "${id}" was not found`;
         }
@@ -1049,13 +1061,13 @@ export class InfluxDBAdapter extends Adapter {
             config.user = values.login;
             config.password = values.password || '';
         } else {
-            const token = values.key ?? values.password;
+            const token = values.key || values.password;
             if (!token) {
                 return `The credential "${id}" has no key or password to use as token`;
             }
             config.token = token;
         }
-        this.log.info(`Using the credential "${values.name || id}"`);
+        this.log.info(`Using the credential "${info?.name || id}"`);
         return null;
     }
 
