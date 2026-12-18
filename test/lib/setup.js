@@ -459,9 +459,8 @@ function installJsController(cb) {
                 let __pid;
                 if (debug) {
                     // start controller
-                    __pid = child_process.exec('node ' + appName + '.js setup first', {
-                        cwd: rootDir + 'tmp/node_modules/' + appName + '.js-controller',
-                        stdio: [0, 1, 2]
+                    __pid = child_process.execFile('node', [appName + '.js', 'setup', 'first'], {
+                        cwd: rootDir + 'tmp/node_modules/' + appName + '.js-controller'
                     });
                 } else {
                     __pid = child_process.fork(appName + '.js', ['setup', 'first'], {
