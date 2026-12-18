@@ -120,5 +120,7 @@
     "Plugins": "Plugin",
     "Server root URL": "URL radice del server",
     "Wait for the database to store each value": "Attendi che il database memorizzi ciascun valore",
-    "syncWrites help": "InfluxDB 3 memorizza un valore circa un secondo dopo la sua ricezione. Off: i singoli valori vengono riconosciuti contemporaneamente (veloce), ma possono essere letti e durano fino a un secondo dopo. On: ogni singolo valore attende il database (più sicuro, ma lento quando Buffer Datapoints è 0)."
+    "syncWrites help": "InfluxDB 3 memorizza un valore circa un secondo dopo la sua ricezione. Off: i singoli valori vengono riconosciuti contemporaneamente (veloce), ma possono essere letti e durano fino a un secondo dopo. On: ogni singolo valore attende il database (più sicuro, ma lento quando Buffer Datapoints è 0).",
+    "Credentials": "Credenziali",
+    "credentialId help": "Opzionale: prendere il login (1.x) o il token (2.x/3.x) dall'archivio centrale delle credenziali (Impostazioni → Credenziali). Se selezionato, i campi sottostanti non vengono utilizzati."
 }

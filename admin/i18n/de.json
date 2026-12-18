@@ -120,5 +120,7 @@
     "Only by first start": "Nur beim ersten Start",
     "Auto-update Docker image": "Docker-Image automatisch aktualisieren",
     "Plugins": "Plugins",
-    "Server root URL": "Stamm-URL des Servers"
+    "Server root URL": "Stamm-URL des Servers",
+    "Credentials": "Zugangsdaten",
+    "credentialId help": "Optional: Login (1.x) oder Token (2.x/3.x) aus dem zentralen Zugangsdatenspeicher (Einstellungen → Zugangsdaten) übernehmen. Wenn ausgewählt, werden die Felder unten nicht verwendet."
 }

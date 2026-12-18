@@ -120,5 +120,7 @@
     "Only by first start": "Only by first start",
     "Auto-update Docker image": "Auto-update Docker image",
     "Plugins": "Plugins",
-    "Server root URL": "Server root URL"
+    "Server root URL": "Server root URL",
+    "Credentials": "Credentials",
+    "credentialId help": "Optional: take the login (1.x) or the token (2.x/3.x) from the central credential storage (Settings → Credentials). If selected, the fields below are not used."
 }

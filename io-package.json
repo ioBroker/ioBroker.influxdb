@@ -304,6 +304,7 @@
     "user": "",
     "password": "",
     "token": "",
+    "credentialId": "",
     "organization": "",
     "round": 4,
     "seriesBufferMax": 0,
