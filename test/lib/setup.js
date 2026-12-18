@@ -451,50 +451,53 @@ function installJsController(cb) {
                         cwd:   rootDir + 'tmp/',
                         stdio: [0, 1, 2]
                     });
-                } else {
-                    console.log('Setup js-controller...');
-                    let __pid;
-                    if (debug) {
-                        // start controller
-                        child_process.exec('node ' + appName + '.js setup first', {
-                            cwd: rootDir + 'tmp/node_modules/' + appName + '.js-controller',
-                            stdio: [0, 1, 2]
-                        });
-                    } else {
-                        child_process.fork(appName + '.js', ['setup', 'first'], {
-                            cwd:   rootDir + 'tmp/node_modules/' + appName + '.js-controller',
-                            stdio: [0, 1, 2, 'ipc']
-                        });
-                    }
                 }
 
-                // let npm install admin and run setup
-                checkIsControllerInstalled(function () {
-                    let _pid;
+                // js-controller 8 has no install script any more (npm 12 skips them, js-controller#3673), so
+                // `setup first` runs here also after a fresh installation, as in @iobroker/legacy-testing 4.0.2
+                console.log('Setup js-controller...');
+                let __pid;
+                if (debug) {
+                    // start controller
+                    __pid = child_process.execFile('node', [appName + '.js', 'setup', 'first'], {
+                        cwd: rootDir + 'tmp/node_modules/' + appName + '.js-controller'
+                    });
+                } else {
+                    __pid = child_process.fork(appName + '.js', ['setup', 'first'], {
+                        cwd:   rootDir + 'tmp/node_modules/' + appName + '.js-controller',
+                        stdio: [0, 1, 2, 'ipc']
+                    });
+                }
 
-                    if (fs.existsSync(rootDir + 'node_modules/' + appName + '.js-controller/' + appName + '.js')) {
-                        _pid = child_process.fork(appName + '.js', ['stop'], {
-                            cwd:   rootDir + 'node_modules/' + appName + '.js-controller',
-                            stdio: [0, 1, 2, 'ipc']
-                        });
-                    }
+                waitForEnd(__pid, function () {
+                    // let npm install admin and run setup
+                    checkIsControllerInstalled(function () {
+                        let _pid;
 
-                    waitForEnd(_pid, function () {
-                        // change ports for object and state DBs
-                        const config = require(rootDir + 'tmp/' + appName + '-data/' + appName + '.json');
-                        config.objects.port = 19001;
-                        config.states.port  = 19000;
+                        if (fs.existsSync(rootDir + 'node_modules/' + appName + '.js-controller/' + appName + '.js')) {
+                            _pid = child_process.fork(appName + '.js', ['stop'], {
+                                cwd:   rootDir + 'node_modules/' + appName + '.js-controller',
+                                stdio: [0, 1, 2, 'ipc']
+                            });
+                        }
 
-                        // TEST WISE!
-                        //config.objects.type = 'jsonl';
-                        //config.states.type = 'jsonl';
-                        fs.writeFileSync(rootDir + 'tmp/' + appName + '-data/' + appName + '.json', JSON.stringify(config, null, 2));
+                        waitForEnd(_pid, function () {
+                            // change ports for object and state DBs
+                            const config = require(rootDir + 'tmp/' + appName + '-data/' + appName + '.json');
+                            config.objects.port = 19001;
+                            config.states.port  = 19000;
 
-                        copyAdapterToController();
+                            // TEST WISE!
+                            //config.objects.type = 'jsonl';
+                            //config.states.type = 'jsonl';
+                            fs.writeFileSync(rootDir + 'tmp/' + appName + '-data/' + appName + '.json', JSON.stringify(config, null, 2));
 
-                        installAdapter(async function () {
-                            await storeOriginalFiles();
-                            if (cb) cb(true);
+                            copyAdapterToController();
+
+                            installAdapter(async function () {
+                                await storeOriginalFiles();
+                                if (cb) cb(true);
+                            });
                         });
                     });
                 });
