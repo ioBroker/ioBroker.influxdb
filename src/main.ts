@@ -17,6 +17,7 @@ import {
 import {
     formatError,
     HostUnavailableError,
+    isAuthError,
     isConnectionError,
     isTemporaryServerError,
     UnstorableValueError,
@@ -25,6 +26,7 @@ import { normalizeCustomTags } from './lib/customTags';
 import { normalizeSeriesBuffer } from './lib/bufferFile';
 import { deleteRangeProblem, parseDeleteRequests, toTimestamp, type DeleteRange } from './lib/deleteRequests';
 import { COMMANDS, HELP } from './lib/help';
+import { healthFindings, type HealthInput, type LoginProblem, typeConflictText } from './lib/health';
 import {
     aggregate,
     lastChange,
@@ -307,6 +309,16 @@ export class InfluxDBAdapter extends Adapter {
     private _seriesBuffer: { [id: string]: ValuesForInflux[] } = {};
     private _conflictingPoints: { [id: string]: number } = {};
     private readonly _errorPoints: { [id: string]: number } = {};
+    /** The login does not work, for the system health of admin */
+    private _loginProblem: LoginProblem | null = null;
+    /** Why the retention of the settings could not be set, for the system health of admin */
+    private _retentionError: string | null = null;
+    /** Since when writing to InfluxDB fails (0: it works), for the system health of admin */
+    private _writeFailingSince = 0;
+    /** The last error of writing or connecting, for the system health of admin */
+    private _writeFailingError = '';
+    /** The datapoints whose values InfluxDB refused because of the type of the field, for the system health of admin */
+    private readonly _typeConflicts = new Map<string, { error: string; ts: number }>();
 
     private readonly _tasksStart: string[] = [];
     private _connected: boolean | null = null;
@@ -454,6 +466,14 @@ export class InfluxDBAdapter extends Adapter {
     setConnected(isConnected: boolean): void {
         if (this._connected !== isConnected) {
             this._connected = isConnected;
+            if (isConnected) {
+                // writes are expected to work again; a failing flush reports itself
+                this._writeFailingSince = 0;
+                this._writeFailingError = '';
+            } else {
+                // without a connection the buffer is not written
+                this._writeFailingSince ||= Date.now();
+            }
             void this.setState('info.connection', this._connected, true, error =>
                 // analyse if the state could be set (because of permissions)
                 error
@@ -510,6 +530,7 @@ export class InfluxDBAdapter extends Adapter {
      * @param error the caught error
      */
     handleTemporaryServerError(error: unknown): void {
+        this.noteWriteFailing(error);
         this.logConnectionError(error, 'InfluxDB could not store the values in time, they stay in the buffer', 'warn');
         this._writeBackoffUntil = Date.now() + TEMPORARY_SERVER_ERROR_BACKOFF;
         if (!this._writeBackoffTimer && !this._finished) {
@@ -518,6 +539,79 @@ export class InfluxDBAdapter extends Adapter {
                 void this.storeBufferedSeries().catch(e => this.logBufferError(e));
             }, TEMPORARY_SERVER_ERROR_BACKOFF);
         }
+    }
+
+    /**
+     * Remember that writing fails and the values stay in the buffer, for the system health of admin
+     *
+     * @param error why
+     */
+    noteWriteFailing(error: unknown): void {
+        this._writeFailingSince ||= Date.now();
+        this._writeFailingError = formatError(error);
+    }
+
+    /**
+     * Writing worked: the values of these datapoints are in InfluxDB, for the system health of admin
+     *
+     * @param ids the datapoints that were written
+     */
+    noteWriteSucceeded(ids: string[]): void {
+        this._writeFailingSince = 0;
+        this._writeFailingError = '';
+        if (this._loginProblem?.problem === 'rejected') {
+            this._loginProblem = null;
+        }
+        if (this._typeConflicts.size) {
+            for (const id of ids) {
+                this._typeConflicts.delete(id);
+            }
+        }
+    }
+
+    /**
+     * Remember that InfluxDB refused a value of a datapoint because of the type of its field, for the system health
+     * of admin, until a value of it is written
+     *
+     * @param id the datapoint
+     * @param errorText the error of the write
+     */
+    noteTypeConflict(id: string, errorText: string): void {
+        // bounded: admin takes at most 20 findings anyway
+        if (!this._typeConflicts.has(id) && this._typeConflicts.size >= 100) {
+            const oldest = this._typeConflicts.keys().next().value;
+            if (oldest !== undefined) {
+                this._typeConflicts.delete(oldest);
+            }
+        }
+        this._typeConflicts.delete(id);
+        this._typeConflicts.set(id, { error: typeConflictText(errorText), ts: Date.now() });
+    }
+
+    /** What the system health of admin gets: from memory, without asking InfluxDB */
+    healthInput(): HealthInput {
+        const typeConflicts: HealthInput['typeConflicts'] = [];
+        for (const [id, conflict] of this._typeConflicts) {
+            // a datapoint that is no longer logged writes nothing any more
+            if (this._influxDPs[id]) {
+                typeConflicts.push({ id, ...conflict });
+            }
+        }
+        return {
+            dbversion: this.config.dbversion,
+            dbname: this.config.dbname,
+            login: this._loginProblem,
+            retentionError: this._retentionError,
+            buffer:
+                this._writeFailingSince && this._seriesBufferCounter > 0
+                    ? {
+                          count: this._seriesBufferCounter,
+                          since: this._writeFailingSince,
+                          error: this._writeFailingError || 'Not connected to InfluxDB',
+                      }
+                    : null,
+            typeConflicts,
+        };
     }
 
     /** While InfluxDB could not store points in time a moment ago, values are only buffered */
@@ -663,6 +757,7 @@ export class InfluxDBAdapter extends Adapter {
                 // eslint-disable-next-line no-control-regex
                 if (/[\x00-\x08\x0E-\x1F\x80-\xFF]/.test(this.config.token)) {
                     this.log.error('Token error: Please re-enter the token in Admin. Stopping');
+                    this._loginProblem = { problem: 'unreadable' };
                     return;
                 }
                 this._client = new DatabaseInfluxDB2x(
@@ -687,6 +782,7 @@ export class InfluxDBAdapter extends Adapter {
                 // eslint-disable-next-line no-control-regex
                 if (/[\x00-\x08\x0E-\x1F\x80-\xFF]/.test(this.config.token)) {
                     this.log.error('Token error: Please re-enter the token in Admin. Stopping');
+                    this._loginProblem = { problem: 'unreadable' };
                     return;
                 }
                 this._client = new DatabaseInfluxDB3x(
@@ -713,6 +809,7 @@ export class InfluxDBAdapter extends Adapter {
                 // \x80-\xFF must be allowed: they are umlauts like "ä", "ö", "ü" or "ß" of a valid password
                 // eslint-disable-next-line no-control-regex
                 if (/[\x00-\x08\x0E-\x1F]/.test(this.config.password || '')) {
+                    this._loginProblem = { problem: 'unreadable' };
                     return this.log.error('Password error: Please re-enter the password in Admin. Stopping');
                 }
 
@@ -746,6 +843,8 @@ export class InfluxDBAdapter extends Adapter {
 
         try {
             const dbNames: string[] = await this._client.getDatabaseNames();
+            // InfluxDB took the login
+            this._loginProblem = null;
             this.setConnected(true); // ??? to early, move down?
             if (!dbNames.includes(this.config.dbname)) {
                 await this._client.createDatabase(this.config.dbname);
@@ -754,9 +853,11 @@ export class InfluxDBAdapter extends Adapter {
             // Check and potentially update retention policy
             try {
                 await this._client.applyRetentionPolicyToDB(this.config.dbname, this.config.retention as number);
+                this._retentionError = null;
             } catch (error) {
                 // Ignore issues with creating/altering retention policy, as it might be due to insufficient permissions
                 this.log.warn(formatError(error));
+                this.noteRetentionError(error);
             }
 
             if (this.config.dbversion === '2.x' || this.config.dbversion === '3.x') {
@@ -772,10 +873,26 @@ export class InfluxDBAdapter extends Adapter {
                 this.startPing();
             }
         } catch (error) {
+            if (isAuthError(error)) {
+                this._loginProblem = { problem: 'rejected', error: formatError(error) };
+            }
+            this.noteWriteFailing(error);
             // The reconnect loop retries forever, so an unreachable database must not repeat the same
             // line every reconnectInterval - that is what fills the log (and syslog) of a stopped DB.
             this.logConnectionError(error, 'Cannot connect to InfluxDB');
             this.reconnect();
+        }
+    }
+
+    /**
+     * Remember why the retention of the settings could not be set, for the system health of admin. Not for a lost
+     * connection: the retention is set again with the next connect.
+     *
+     * @param error why
+     */
+    noteRetentionError(error: unknown): void {
+        if (!isConnectionError(error)) {
+            this._retentionError = formatError(error);
         }
     }
 
@@ -1075,9 +1192,11 @@ export class InfluxDBAdapter extends Adapter {
                 await this._client.createDatabase(this.config.dbname);
                 try {
                     await this._client.applyRetentionPolicyToDB(this.config.dbname, this.config.retention as number);
+                    this._retentionError = null;
                 } catch (error) {
                     // Ignore issues with creating/altering retention policy, as it might be due to insufficient permissions
                     this.log.warn(formatError(error));
+                    this.noteRetentionError(error);
                 }
 
                 if (this.config.dbversion === '2.x' || this.config.dbversion === '3.x') {
@@ -1150,6 +1269,11 @@ export class InfluxDBAdapter extends Adapter {
                 }
                 // The supported features are identical for InfluxDB 1.x and 2.x
                 this.sendTo(msg.from, msg.command, { supportedFeatures }, msg.callback);
+            } else if (msg.command === 'getHealth') {
+                // the system health of admin: from what the adapter knows, without asking InfluxDB
+                if (msg.callback) {
+                    this.sendTo(msg.from, msg.command, healthFindings(this.healthInput()), msg.callback);
+                }
             } else if (msg.command === 'update') {
                 await this.updateState(msg);
             } else if (msg.command === 'delete') {
@@ -2222,8 +2346,10 @@ datasources:
         try {
             await this._client?.writeSeries(series);
             this.setConnected(true);
+            this.noteWriteSucceeded(Object.keys(series));
         } catch (error) {
             if (!this._client?.getHostsAvailable() || isConnectionError(error)) {
+                this.noteWriteFailing(error);
                 this.logConnectionError(error, 'Error on writeSeries');
                 this.setConnected(false);
                 this.log.info('Host not available, move all points back in the Buffer');
@@ -2283,10 +2409,12 @@ datasources:
             try {
                 await this._client?.writePoints(seriesId, pointsToSend);
                 this.setConnected(true);
+                this.noteWriteSucceeded([seriesId]);
             } catch (error) {
                 // A connection error hits every point alike - splitting the batch down to single points
                 // would only repeat the same error for each of them and flood the log.
                 if (!this._client?.getHostsAvailable() || isConnectionError(error)) {
+                    this.noteWriteFailing(error);
                     this.logConnectionError(error, `Error on writePoints for ${seriesId}`);
                     this.log.debug('Host not available, move all points back in the Buffer');
                     // error caused InfluxDB this._client to remove the host from available for now
@@ -2340,6 +2468,7 @@ datasources:
         try {
             await this._client?.writePoint(pointId, point);
             this.setConnected(true);
+            this.noteWriteSucceeded([pointId]);
             // Successful write: reset the error counter so a previously flaky point can recover
             // instead of accumulating errors across unrelated transient failures.
             if (this._errorPoints[pointId]) {
@@ -2348,6 +2477,7 @@ datasources:
         } catch (error) {
             const errorText = formatError(error);
             if (!this._client?.getHostsAvailable() || isConnectionError(error)) {
+                this.noteWriteFailing(error);
                 this.logConnectionError(error, `Error on writePoint for ${pointId}`);
                 this.reconnect();
                 this.requeuePoints(pointId, [point]);
@@ -2431,6 +2561,10 @@ datasources:
                         });
                     }
                 }
+                if (!retry) {
+                    // the value is not stored: reported to the system health of admin until a value is written
+                    this.noteTypeConflict(pointId, errorText);
+                }
                 if (!directWrite || !retry) {
                     // remember this as a pot. conflicting points and write synchronous
                     this._conflictingPoints[pointId] = 1;
@@ -2440,6 +2574,10 @@ datasources:
                 }
             } else {
                 this.log.warn(`Error on writePoint("${JSON.stringify(point)}): ${errorText}"`);
+                if (isAuthError(error)) {
+                    // the token or the password was changed or revoked while running
+                    this._loginProblem = { problem: 'rejected', error: errorText };
+                }
                 if (!this._errorPoints[pointId]) {
                     this._errorPoints[pointId] = 1;
                 } else {

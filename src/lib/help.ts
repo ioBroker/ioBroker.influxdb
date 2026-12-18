@@ -21,6 +21,7 @@ export const COMMANDS: { command: string; write: boolean; standard?: string }[] 
     { command: 'features', write: false },
     { command: 'flushBuffer', write: false },
     { command: 'test', write: false },
+    { command: 'getHealth', write: false },
     { command: 'query', write: true },
     { command: 'enableHistory', write: true },
     { command: 'disableHistory', write: true },
@@ -129,7 +130,7 @@ ioBroker (family history): the same names, parameters and answers in history, sq
 - resetConflictingPoints {}: empties the list of getConflictingPoints: {reset: true, conflictingPoints}.
 - destroy {noRestart?}: drops the whole database (bucket), then restarts the instance (noRestart: true creates it
   empty again instead): {error: null} or {error}. Every stored value is lost.
-- test {config}, stopInstance: for the settings and js-controller, not for agents.
+- test {config}, getHealth {lang}, stopInstance: for the settings, admin and js-controller, not for agents.
 
 How to talk to the user:
 - Find the state first (search the objects); name states by their name, give times in local time and values
