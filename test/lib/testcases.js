@@ -1072,7 +1072,8 @@ function register(it, expect, sendTo, adapterShortName, writeNulls, assumeExisti
             expect(result.result[0].val).to.be.equal(53);
         } else {
             expect(result.result.length).to.be.within(1, 2);
-            expect(result.result[0].val + (result.result[1] ? result.result[1].val : 0)).to.be.within(27, 43);
+            // 43 is the exact result: a timestamp off by one millisecond adds 0.0001, so round like I21
+            expect(parseFloat(sum.toFixed(2))).to.be.within(27, 43);
         }
         // Result Influxdb22 Doku = 43
 
