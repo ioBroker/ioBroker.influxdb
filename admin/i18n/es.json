@@ -110,7 +110,7 @@
     "log changes only": "Registrar solo cambios",
     "note": "La configuración del historial se debe realizar para cada estado individualmente en la pestaña \"Estados\" y solo si el adaptador está activo",
     "only enter when e.g. a reverse proxy is used": "solo ingrese cuando se use un proxy inverso o similar",
-    "path": "Sendero",
+    "path": "Ruta",
     "retention": "Retención de almacenamiento",
     "use 0 to not buffer at all": "Use 0 para no almacenar el búfer en absoluto",
     "usetags help": "Para obtener más información, consulte la documentación: https://github.com/ioBroker/ioBroker.influxdb/blob/master/README.md#Store-metadata-information-as-tags-instead-of-fields",

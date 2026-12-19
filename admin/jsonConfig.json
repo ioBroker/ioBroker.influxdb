@@ -14,7 +14,11 @@
                     "type": "checkDocker",
                     "label": "Use self-hosted InfluxDB in Docker",
                     "help": "docker_explanation",
-                    "xs": 12
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 },
                 "dockerGrafana.enabled": {
                     "newLine": true,
@@ -22,7 +26,11 @@
                     "hideVersion": true,
                     "hidden": "!data.dockerInflux?.enabled",
                     "label": "Use self-hosted Grafana in Docker",
-                    "xs": 12
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 },
                 "dbversion": {
                     "newLine": true,
@@ -37,7 +45,10 @@
                     ],
                     "hidden": "!!data.dockerInflux?.enabled",
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "protocol": {
                     "newLine": true,
@@ -50,14 +61,20 @@
                     "hidden": "!!data.dockerInflux?.enabled",
                     "label": "Protocol",
                     "sm": 12,
-                    "md": 2
+                    "md": 2,
+                    "xs": 12,
+                    "lg": 2,
+                    "xl": 2
                 },
                 "host": {
                     "type": "text",
                     "hidden": "!!data.dockerInflux?.enabled",
                     "label": "Host",
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "port": {
                     "type": "number",
@@ -66,15 +83,21 @@
                     "min": 1,
                     "max": 65565,
                     "sm": 12,
-                    "md": 2
+                    "md": 2,
+                    "xs": 12,
+                    "lg": 2,
+                    "xl": 2
                 },
                 "path": {
                     "type": "text",
-                    "label": "Path",
+                    "label": "path",
                     "help": "only enter when e.g. a reverse proxy is used",
                     "hidden": "data.dbversion === '1.x' || !!data.dockerInflux?.enabled",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "credentialId": {
                     "type": "credential",
@@ -83,7 +106,10 @@
                     "newLine": true,
                     "hidden": "!!data.dockerInflux?.enabled",
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "user": {
                     "newLine": true,
@@ -91,7 +117,10 @@
                     "label": "User",
                     "hidden": "data.dbversion !== '1.x' || !!data.dockerInflux?.enabled || !!data.credentialId",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "password": {
                     "type": "password",
@@ -99,7 +128,10 @@
                     "hidden": "data.dbversion !== '1.x' || !!data.dockerInflux?.enabled || !!data.credentialId",
                     "repeat": true,
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "organization": {
                     "newLine": true,
@@ -107,14 +139,20 @@
                     "label": "Organization",
                     "hidden": "data.dbversion !== '2.x' || !!data.dockerInflux?.enabled",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "token": {
                     "type": "text",
                     "label": "Token",
                     "hidden": "data.dbversion === '1.x' || !!data.credentialId",
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "dbname": {
                     "newLine": true,
@@ -122,7 +160,10 @@
                     "label": "DB Name",
                     "hidden": "!!data.dockerInflux?.enabled",
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "requestTimeout": {
                     "newLine": true,
@@ -130,7 +171,10 @@
                     "label": "Request timeout",
                     "help": "Milliseconds",
                     "sm": 12,
-                    "md": 2
+                    "md": 2,
+                    "xs": 12,
+                    "lg": 2,
+                    "xl": 2
                 },
                 "validateSSL": {
                     "newLine": false,
@@ -138,20 +182,29 @@
                     "label": "Validate SSL certificate",
                     "hidden": "data.dbversion === '1.x' || !!data.dockerInflux?.enabled",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "round": {
                     "newLine": true,
                     "type": "number",
                     "label": "Round real to",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "relogLastValueOnStart": {
                     "type": "checkbox",
                     "label": "Log the last value again on startup",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "seriesBufferMax": {
                     "newLine": true,
@@ -159,7 +212,10 @@
                     "label": "Buffer Datapoints",
                     "help": "use 0 to not buffer at all",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "seriesBufferFlushInterval": {
                     "type": "number",
@@ -167,7 +223,9 @@
                     "help": "Seconds",
                     "sm": 12,
                     "md": 4,
-                    "lg": 3
+                    "lg": 3,
+                    "xs": 12,
+                    "xl": 3
                 },
 
                 "_testConnection": {
@@ -182,7 +240,12 @@
                     "icon": "data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjUxMiIgdmlld0JveD0iMCAwIDMyIDMyIiB3aWR0aD0iNTEyIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPg0KICAgIDxwYXRoIGZpbGw9ImN1cnJlbnRDb2xvciIgZD0ibTIyLjk4NSAxMy42OTJoLS4wMTl2LTEuNzQ2YS44MjIuODIyIDAgMCAwIDAtLjEzOSAxIDEgMCAwIDAgLS4wMTEtLjE0NXYtNS4zNjhhLjcwOC43MDggMCAwIDAgMC0uMTM5IDIuNjQgMi42NCAwIDAgMCAtMS42MzQtMi4xNzFjLTEuNzUtLjk1NC01LjI2OS0xLjY0NS05LjMzLTEuNjQ1cy03LjU3OS42OTEtOS4zMjkgMS42NDVhMi42NCAyLjY0IDAgMCAwIC0xLjYzNSAyLjE2Ny43ODguNzg4IDAgMCAwIDAgLjEzNWwtLjAxIDUuNTIyYTEuMDQxIDEuMDQxIDAgMCAwIC4wMi4yNTZsLS4wMSA1LjRhLjg4NS44ODUgMCAwIDAgLjAxLjE5MWwtLjAxIDUuNDU1cy0uMTE4IDEuMTkgMS43ODQgMi4yNTVjMS4zMjguNzQ0IDMuOTU2IDEuNTM1IDkuMTg5IDEuNTM1YTM3LjA5MSAzNy4wOTEgMCAwIDAgNC43MTUtLjI2NCA3Ljk5MyA3Ljk5MyAwIDEgMCA2LjI2OC0xMi45NDV6bS0xOS42NjEtNy43NzJhNC43MDYgNC43MDYgMCAwIDEgLjk4Ni0uNDk0IDIzLjExMiAyMy4xMTIgMCAwIDEgNy42ODEtMS4wODcgMjMuMTExIDIzLjExMSAwIDAgMSA3LjY4MSAxLjA4NyA0LjczOSA0LjczOSAwIDAgMSAuOTg3LjQ5NCAxLjcgMS43IDAgMCAxIC4yMzIuMjA5IDIuMjc2IDIuMjc2IDAgMCAxIC0uMzE4LjMxOCA0Ljk4NCA0Ljk4NCAwIDAgMSAtLjkuNDM4IDIzLjE0IDIzLjE0IDAgMCAxIC03LjY4MSAxLjA4NiAyMy4xNDEgMjMuMTQxIDAgMCAxIC03LjY4Mi0xLjA4NiA1LjAxOSA1LjAxOSAwIDAgMSAtLjktLjQzOCAyLjMzNCAyLjMzNCAwIDAgMSAtLjMxOC0uMzE4IDEuNzcgMS43NyAwIDAgMSAuMjMyLS4yMDl6bS0uMyAyLjY0M2MxLjM4Ny43IDQuMDA1IDEuNDA4IDguOTY4IDEuNDA4czcuNTc1LS43IDguOTY0LTEuNDA2djMuMTEyYTIuMzE2IDIuMzE2IDAgMCAxIC0uNzM3LjY0N2MtMS4xNzQuNjY0LTMuNTMgMS4yNzktOC4yMjcgMS4yNzktNC42NjkgMC03LjAyOC0uNjE2LTguMjEyLTEuMjhhMi40NTUgMi40NTUgMCAwIDEgLS43NS0uNjQ2cTAtLjAzNi0uMDEyLS4wNzJ6bTguOTc2IDE2LjMzN2MtNC42NyAwLTcuMDI5LS42MTctOC4yMTMtMS4yODFhMi40MzggMi40MzggMCAwIDEgLS43NjItLjY2MmwuMDA2LTMuMWMxLjM4OC43IDQuMDA2IDEuNDA4IDguOTY5IDEuNDA4IDEuMTE3IDAgMi4xMTItLjAzNSAzLS4xLS4wMTEuMTY3LS4wMTYuMzM1LS4wMTYuNTA1YTcuOTM4IDcuOTM4IDAgMCAwIC42MTUgMy4wNzJjLTEuMDE4LjEwMy0yLjIwOC4xNTgtMy41OTkuMTU4em0zLjQtNS43OGMtLjk3NS4wODUtMi4xLjEzNC0zLjQuMTM0LTQuNjcgMC03LjAyOS0uNjE2LTguMjEzLTEuMjhhMi40MjkgMi40MjkgMCAwIDEgLS43NjEtLjY2MmwuMDA2LTMuMWMxLjM4OC43IDQuMDA2IDEuNDA4IDguOTY5IDEuNDA4YTMwLjIyMyAzMC4yMjMgMCAwIDAgNi41MzktLjU4NSA4LjAyIDguMDIgMCAwIDAgLTMuMTQgNC4wODZ6bTcuNTgxIDguNTRhNS45ODggNS45ODggMCAwIDEgLTUuODUxLTcuMzE1Yy4wMDYtLjAxOS4wMTEtLjAzOS4wMTYtLjA1OHMuMDA5LS4wMzkuMDEyLS4wNTlhNiA2IDAgMSAxIDUuODIzIDcuNDMyeiIvPg0KICAgIDxwYXRoIGZpbGw9ImN1cnJlbnRDb2xvciIgZD0ibTE5LjYzOSAyMS45YTEgMSAwIDAgMCAxLjQxOCAxLjQxMSAyLjYyOCAyLjYyOCAwIDAgMSAzLjcyNSAwIDEgMSAwIDAgMCAxLjQxOC0xLjQxMSA0LjYyOCA0LjYyOCAwIDAgMCAtNi41NjEgMHoiLz4NCiAgICA8ZWxsaXBzZSBmaWxsPSJjdXJyZW50Q29sb3IiIGN4PSIyMi45ODUiIGN5PSIyNC44NDMiIHJ4PSIxLjY2NyIgcnk9IjEuNjc0Ii8+DQogICAgPHBhdGggZmlsbD0iY3VycmVudENvbG9yIiBkPSJtMjcuOTc5IDE5Ljc2OGE3LjA0NSA3LjA0NSAwIDAgMCAtOS45ODggMCAxIDEgMCAxIDAgMS40MTcgMS40MTIgNS4wNDUgNS4wNDUgMCAwIDEgNy4xNTQgMCAxIDEgMCAxIDAgMS40MTctMS40MTJ6Ii8+DQo8L3N2Zz4=",
                     "command": "test",
                     "jsonData": "{\"config\": {\"dockerInflux\": {\"enabled\": ${!!data.dockerInflux?.enabled}, \"port\": ${data.dockerInflux?.port || 8086}}, \"dbversion\": \"${data.dbversion}\", \"protocol\": \"${data.protocol}\", \"port\": \"${data.port}\", \"host\": \"${data.host}\", \"user\": \"${data.user}\", \"organization\": \"${data.organization}\", \"dbname\": \"${data.dbname}\", \"requestTimeout\": \"${data.requestTimeout}\", \"validateSSL\": ${data.validateSSL}, \"password\": \"${encodeURIComponent(data.password || '')}\", \"token\": \"${data.token}\", \"credentialId\": \"${data.credentialId || ''}\", \"path\": \"${data.path}\"}}",
-                    "label": "Test connection"
+                    "label": "Test connection",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
                 },
 
                 "_resetDB": {
@@ -201,7 +264,12 @@
                         "cancel": "Cancel"
                     },
                     "command": "destroy",
-                    "label": "Reset DB"
+                    "label": "Reset DB",
+                    "xs": 12,
+                    "sm": 6,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
                 }
             }
         },
@@ -217,7 +285,10 @@
                     "min": 0,
                     "max": 86400000,
                     "label": "De-bounce time",
-                    "help": "De-bounce interval(ms)"
+                    "help": "De-bounce interval(ms)",
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "blockTime": {
                     "type": "number",
@@ -227,7 +298,10 @@
                     "max": 86400000,
                     "label": "Block time",
                     "defaultFunc": "(data.debounce || data.debounce === '0' || data.debounce === 0) ? parseInt(data.debounce, 10) : 0",
-                    "help": "blockTime"
+                    "help": "blockTime",
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "changesRelogInterval": {
                     "newLine": true,
@@ -238,7 +312,9 @@
                     "md": 6,
                     "lg": 4,
                     "min": 0,
-                    "max": 2147483
+                    "max": 2147483,
+                    "xs": 12,
+                    "xl": 4
                 },
                 "changesMinDelta": {
                     "type": "number",
@@ -246,7 +322,9 @@
                     "help": "0 = disable delta check",
                     "sm": 12,
                     "md": 6,
-                    "lg": 4
+                    "lg": 4,
+                    "xs": 12,
+                    "xl": 4
                 },
                 "retention": {
                     "newLine": true,
@@ -303,7 +381,10 @@
                         }
                     ],
                     "sm": 12,
-                    "md": 6
+                    "md": 6,
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "customRetentionDuration": {
                     "type": "number",
@@ -312,7 +393,10 @@
                     "sm": 12,
                     "md": 4,
                     "hidden": "(data.retention !== -1)",
-                    "help": "Number of days to keep the data."
+                    "help": "Number of days to keep the data.",
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "retentionConfirm": {
                     "newLine": true,
@@ -329,7 +413,12 @@
                     "validator": "data.retentionConfirm",
                     "validatorErrorText": "Confirmation required.",
                     "validatorNoSaveOnError": true,
-                    "doNotSave": true
+                    "doNotSave": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 },
                 "round": {
                     "newLine": true,
@@ -340,21 +429,29 @@
                     "lg": 3,
                     "validator": "((data.round || '').toString().length === 0) || isFinite(data.round)",
                     "validatorErrorText": "Enter a number or leave the field empty",
-                    "validatorNoSaveOnError": true
+                    "validatorNoSaveOnError": true,
+                    "xs": 12,
+                    "xl": 3
                 },
                 "disableSkippedValueLogging": {
                     "newLine": true,
                     "label": "Disable charting optimized logging of skipped values",
                     "type": "checkbox",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "enableDebugLogs": {
                     "newLine": true,
                     "label": "Enable enhanced debug logs for the datapoint",
                     "type": "checkbox",
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "debounce": {
                     "type": "number",
@@ -363,7 +460,10 @@
                     "min": 0,
                     "label": "De-bounce time",
                     "help": "debounce",
-                    "hidden": "true"
+                    "hidden": "true",
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 }
             }
         },
@@ -383,7 +483,10 @@
                         "condition": "data.usetags && data.usetags != originalData.usetags",
                         "title": "Please confirm!",
                         "type": "warning"
-                    }
+                    },
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "syncWrites": {
                     "newLine": true,
@@ -392,14 +495,20 @@
                     "md": 6,
                     "label": "Wait for the database to store each value",
                     "help": "syncWrites help",
-                    "hidden": "data.dbversion !== '3.x'"
+                    "hidden": "data.dbversion !== '3.x'",
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "pingserver": {
                     "type": "checkbox",
                     "sm": 12,
                     "md": 6,
                     "label": "Send health-check pings to database",
-                    "help": "health-check help"
+                    "help": "health-check help",
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 }
             }
         },
@@ -413,7 +522,11 @@
                     "url": "custom/customComponents.js",
                     "name": "InfluxDBComponentsSet/Components/DataBrowser",
                     "guiApi": 2,
-                    "sm": 12
+                    "sm": 12,
+                    "xs": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 }
             }
         },
@@ -427,7 +540,11 @@
                     "url": "custom/customComponents.js",
                     "name": "InfluxDBComponentsSet/Components/Statistics",
                     "guiApi": 2,
-                    "sm": 12
+                    "sm": 12,
+                    "xs": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 }
             }
         },
@@ -442,7 +559,10 @@
                     "type": "ip",
                     "label": "Start container on IP",
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "dockerInflux.port": {
                     "type": "port",
@@ -450,21 +570,30 @@
                     "help": "The port on which the container will be reachable on localhost",
                     "default": 8086,
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "dockerInflux.stopIfInstanceStopped": {
                     "newLine": true,
                     "type": "checkbox",
                     "label": "Stop container when instance stops",
                     "sm": 12,
-                    "md": 6
+                    "md": 6,
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "dockerInflux.autoImageUpdate": {
                     "type": "checkbox",
                     "label": "Auto-update Docker image",
                     "help": "If enabled, the latest Docker image will be pulled when the adapter starts.",
                     "sm": 12,
-                    "md": 6
+                    "md": 6,
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 }
             }
         },
@@ -497,7 +626,10 @@
                     "label": "Start container on IP",
                     "listenOnAllPorts": true,
                     "sm": 12,
-                    "md": 8
+                    "md": 8,
+                    "xs": 12,
+                    "lg": 8,
+                    "xl": 8
                 },
                 "dockerGrafana.port": {
                     "type": "port",
@@ -505,7 +637,10 @@
                     "help": "The port on which the container will be reachable on localhost",
                     "default": 3000,
                     "sm": 12,
-                    "md": 4
+                    "md": 4,
+                    "xs": 12,
+                    "lg": 4,
+                    "xl": 4
                 },
                 "dockerGrafana.stopIfInstanceStopped": {
                     "newLine": true,
@@ -513,41 +648,63 @@
                     "hidden": "!!data.dockerInflux?.stopIfInstanceStopped",
                     "label": "Stop container when instance stops",
                     "sm": 12,
-                    "md": 6
+                    "md": 6,
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "dockerGrafana.autoImageUpdate": {
                     "type": "checkbox",
                     "label": "Auto-update Docker image",
                     "help": "If enabled, the latest Docker image will be pulled when the adapter starts.",
                     "sm": 12,
-                    "md": 6
+                    "md": 6,
+                    "xs": 12,
+                    "lg": 6,
+                    "xl": 6
                 },
                 "dockerGrafana.adminSecurityPassword": {
                     "newLine": true,
                     "type": "password",
                     "label": "Admin security password",
                     "help": "Only by first start",
-                    "xs": 12
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 },
                 "dockerGrafana.serverRootUrl": {
                     "newLine": true,
                     "type": "text",
                     "label": "Server root URL",
                     "help": "Defines the root URL, useful when Grafana is behind a reverse proxy.",
-                    "xs": 12
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 },
                 "dockerGrafana.plugins": {
                     "newLine": true,
                     "type": "chips",
                     "label": "Plugins",
                     "help": "Auto-installs plugins at startup",
-                    "xs": 12
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 },
                 "dockerGrafana.usersAllowSignUp": {
                     "newLine": true,
                     "type": "checkbox",
                     "label": "Enable user sign-ups",
-                    "xs": 12
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
                 }
             }
         }

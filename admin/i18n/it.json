@@ -110,7 +110,7 @@
     "log changes only": "Registra solo le modifiche",
     "note": "Le impostazioni della cronologia devono essere eseguite singolarmente per ogni stato nella scheda \"Stati\" e solo se l'adattatore è attivo",
     "only enter when e.g. a reverse proxy is used": "immettere solo quando viene utilizzato un proxy inverso o simile",
-    "path": "Il percorso",
+    "path": "Percorso",
     "retention": "Conservazione di memoria",
     "use 0 to not buffer at all": "Utilizzare 0 per non bufferizzare affatto",
     "usetags help": "Per ulteriori informazioni, fare riferimento alla documentazione: https://github.com/ioBroker/ioBroker.influxdb/blob/master/README.md#Store-metadata-information-as-tags-instead-of-fields",
