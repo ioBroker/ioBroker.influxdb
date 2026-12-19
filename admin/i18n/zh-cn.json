@@ -110,7 +110,7 @@
     "log changes only": "仅记录更改",
     "note": "仅在适配器处于活动状态时，才必须在“状态”选项卡上分别为每个状态进行历史记录设置",
     "only enter when e.g. a reverse proxy is used": "仅在使用反向代理等时输入",
-    "path": "小路",
+    "path": "路径",
     "retention": "储存保留",
     "use 0 to not buffer at all": "使用0根本不缓冲",
     "usetags help": "有关更多信息，请参阅文档：",
@@ -145,4 +145,6 @@
     "aggr_hold_help": "Without updates, the last value counts at most this long; 0 = unlimited",
     "Wait for late updates (s)": "Wait for late updates (s)",
     "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)"
+    "Credentials": "凭据",
+    "credentialId help": "可选：从中央凭据存储（设置 → 凭据）获取登录信息 (1.x) 或令牌 (2.x/3.x)。选择后，下面的字段将不再使用。"
 }

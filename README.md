@@ -234,6 +234,15 @@ Enable authentication by editing /etc/influxdb/influxdb.conf:
 ```
 - Restart service: ``` service influxdb restart ```
 
+### Login from the central credential storage (optional)
+Since admin 7.9.0, logins can be stored centrally under Settings → Credentials. Instead of entering the login in the instance settings,
+such a credential can be selected in the field "Credentials":
+- InfluxDB 1.x uses the login and the password of the credential.
+- InfluxDB 2.x and 3.x use the key of the credential (or, if it has no key, its password) as token.
+
+If no credential is selected, the fields of the instance settings are used as before. When the selected credential is changed, the instance restarts.
+The credential storage needs a js-controller that supports it. The option is not used with the self-hosted docker image.
+
 ## Self-hosted docker image for InfluxDB
 This version of the adapter could start a self-hosted docker image of InfluxDB 2.x (not 3.x) and, optionally, Grafana next to it.
 Of course, the docker environment must be installed and running on the host.
@@ -771,6 +780,10 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 * (GermanBluefox) Reports to the system health of admin 8.4: a token or password that cannot be read or is rejected, values that wait in the buffer because writing fails, a retention that could not be set, and datapoints with a type conflict
 * (GermanBluefox) Fixed: the alias target state was logged by itself when all states were subscribed (#609)
 * (seb2010) Added: aggregation into an even time grid on the write side (avg time weighted, integral, min, max, first, last, sum, count) with optional intermediate writes
+* (GermanBluefox) Added: the database login (1.x) or token (2.x/3.x) can be selected from the central credential storage of admin (Settings → Credentials). Changing the credential restarts the instance. Requires admin 7.9.0 or newer (#631)
+* (GermanBluefox) Fixed: a datapoint that was enabled while the instance was starting (e.g. in the admin or by `enableHistory`) was not logged until the next restart
+* (GermanBluefox) Fixed: InfluxDB 2.x with metadata stored as tags: aggregated values (average, percentile, min, max, count, integral and so on) were calculated separately for every combination of `q`, `ack` and `from`, so `getHistory` returned several values for one interval
+* (GermanBluefox) Changed: the admin password of the self-hosted Grafana can no longer be read by other adapters, the unused dependency `tar-fs` was removed, and some findings of the repository checker were fixed (#636)
 
 ### 5.5.2 (2026-11-28)
 * (GermanBluefox) Fixed: `getHistory` for a datapoint that is not enabled in this instance no longer enables writing of this datapoint until restart (#603)

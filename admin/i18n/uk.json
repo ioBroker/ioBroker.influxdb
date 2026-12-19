@@ -110,7 +110,7 @@
     "log changes only": "Тільки записувати зміни",
     "note": "Налаштування історії необхідно робити для кожного стану окремо на вкладці «Стани» і тільки якщо адаптер активний",
     "only enter when e.g. a reverse proxy is used": "вводити лише тоді, коли використовується зворотний проксі або подібний",
-    "path": "шлях",
+    "path": "Шлях",
     "retention": "Зберігання",
     "use 0 to not buffer at all": "Використовуйте 0, щоб взагалі не буферизувати",
     "usetags help": "Для отримання додаткової інформації зверніться до документації: https://github.com/ioBroker/ioBroker.influxdb/blob/master/README.md#Store-metadata-information-as-tags-instead-of-fields",
@@ -145,4 +145,6 @@
     "aggr_hold_help": "Without updates, the last value counts at most this long; 0 = unlimited",
     "Wait for late updates (s)": "Wait for late updates (s)",
     "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)"
+    "Credentials": "Облікові дані",
+    "credentialId help": "Необов'язково: взяти логін (1.x) або токен (2.x/3.x) з центрального сховища облікових даних (Налаштування → Облікові дані). Якщо вибрано, поля нижче не використовуються."
 }

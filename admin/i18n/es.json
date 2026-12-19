@@ -110,7 +110,7 @@
     "log changes only": "Registrar solo cambios",
     "note": "La configuración del historial se debe realizar para cada estado individualmente en la pestaña \"Estados\" y solo si el adaptador está activo",
     "only enter when e.g. a reverse proxy is used": "solo ingrese cuando se use un proxy inverso o similar",
-    "path": "Sendero",
+    "path": "Ruta",
     "retention": "Retención de almacenamiento",
     "use 0 to not buffer at all": "Use 0 para no almacenar el búfer en absoluto",
     "usetags help": "Para obtener más información, consulte la documentación: https://github.com/ioBroker/ioBroker.influxdb/blob/master/README.md#Store-metadata-information-as-tags-instead-of-fields",
@@ -145,4 +145,6 @@
     "aggr_hold_help": "Without updates, the last value counts at most this long; 0 = unlimited",
     "Wait for late updates (s)": "Wait for late updates (s)",
     "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)"
+    "Credentials": "Credenciales",
+    "credentialId help": "Opcional: tomar el inicio de sesión (1.x) o el token (2.x/3.x) del almacén central de credenciales (Configuración → Credenciales). Si se selecciona, los campos de abajo no se utilizan."
 }

@@ -145,4 +145,6 @@
     "aggr_hold_help": "Without updates, the last value counts at most this long; 0 = unlimited",
     "Wait for late updates (s)": "Wait for late updates (s)",
     "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)"
+    "Credentials": "Credentials",
+    "credentialId help": "Optional: take the login (1.x) or the token (2.x/3.x) from the central credential storage (Settings → Credentials). If selected, the fields below are not used."
 }

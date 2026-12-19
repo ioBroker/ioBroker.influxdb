@@ -46,6 +46,8 @@ export interface InfluxDBAdapterConfig {
     user: string;
     password: string;
     token: string;
+    /** ID of the central credential (admin Settings → Credentials), replaces user/password or token */
+    credentialId?: string;
     organization: string;
     round: number | string | null;
     seriesBufferMax: number | string;

@@ -92,6 +92,32 @@ interface ResourceRegistry {
     checkUsedResource?(type: 'tcpPort', data?: Partial<TcpPortResource>): Promise<{ instance: string }[]>;
 }
 
+/** One entry of the central credential storage of admin (Settings → Credentials), only the used fields */
+interface CredentialInfo {
+    /** Object ID, e.g. `system.credentials.influx` */
+    id: string;
+    /** Display name */
+    name?: string;
+    /** The credential fields, decrypted: `login`/`password` or `key` */
+    values?: {
+        login?: string;
+        password?: string;
+        key?: string;
+    };
+}
+
+// Central credential storage of adapter-core (>= 3.4.1). It is probed at runtime like the resource registry,
+// so an older adapter-core only disables this feature.
+interface CredentialsApi {
+    getCredentials?(adapter: InstanceType<typeof Adapter>, id: string): Promise<CredentialInfo | null | undefined>;
+    subscribeCredentials?(
+        adapter: InstanceType<typeof Adapter>,
+        id: string,
+        handler: (id: string, credentials: CredentialInfo | null) => void,
+    ): Promise<() => Promise<void>>;
+}
+const { Credentials } = require('@iobroker/adapter-core') as { Credentials?: CredentialsApi };
+
 /**
  * One point as the two clients deliver it.
  *
@@ -350,6 +376,9 @@ interface SavedInfluxDbCustomConfig extends InfluxDbCustomConfigTyped {
 export class InfluxDBAdapter extends Adapter {
     declare config: InfluxDBAdapterConfig;
     private _subscribeAll = false;
+    // Object changes that arrive while main() reads the custom settings. They are replayed afterwards, so a
+    // datapoint enabled during the start is not lost (null: no queueing)
+    private _pendingObjectChanges: { id: string; obj: ioBroker.Object | null | undefined }[] | null = null;
     // Mapping from AliasID to ioBroker ID
     private readonly _influxDPs: {
         [ioBrokerId: string]: SavedInfluxDbCustomConfig;
@@ -422,121 +451,136 @@ export class InfluxDBAdapter extends Adapter {
                 void this.pushHistory(id, state);
             },
             objectChange: (id: string, obj: ioBroker.Object | null | undefined): void => {
-                this.config.dbname ||= 'iobroker';
-                const formerAliasId = this._aliasMap[id] ? this._aliasMap[id] : id;
-                if (
-                    obj?.common?.custom?.[this.namespace] &&
-                    typeof obj.common.custom[this.namespace] === 'object' &&
-                    obj.common.custom[this.namespace].enabled
-                ) {
-                    const realId = id;
-                    let checkForRemove = true;
-                    if (obj.common.custom?.[this.namespace]?.aliasId) {
-                        if (obj.common.custom[this.namespace].aliasId !== id) {
-                            this._aliasMap[id] = obj.common.custom[this.namespace].aliasId;
-                            this.log.debug(`Registered Alias: ${id} --> ${this._aliasMap[id]}`);
-                            id = this._aliasMap[id];
-                            checkForRemove = false;
-                        } else {
-                            this.log.warn(`Ignoring Alias-ID because identical to ID for ${id}`);
-                            obj.common.custom[this.namespace].aliasId = '';
-                        }
-                    }
-                    if (checkForRemove && this._aliasMap[id]) {
-                        this.log.debug(`Removed Alias: ${id} !-> ${this._aliasMap[id]}`);
-                        delete this._aliasMap[id];
-                    }
-
-                    // if not yet subscribed
-                    if (!this._influxDPs[formerAliasId] && !this._subscribeAll) {
-                        if (Object.keys(this._influxDPs).length >= 19) {
-                            // unsubscribe all subscriptions and subscribe to all
-                            for (const _id in this._influxDPs) {
-                                this.unsubscribeForeignStates(this._influxDPs[_id].realId);
-                            }
-                            this._subscribeAll = true;
-                            this.subscribeForeignStates('*');
-                        } else {
-                            this.subscribeForeignStates(realId);
-                        }
-                    }
-
-                    const customSettings: InfluxDbCustomConfigTyped = normalizeStateConfig(
-                        obj.common.custom[this.namespace],
-                        this.config,
-                        this.log,
-                        realId,
-                    );
-
-                    if (
-                        this._influxDPs[formerAliasId] &&
-                        !this._influxDPs[formerAliasId].storageTypeAdjustedInternally &&
-                        JSON.stringify(customSettings) === this._influxDPs[formerAliasId].config
-                    ) {
-                        if (customSettings.enableDebugLogs) {
-                            this.log.debug(`Object ${id} unchanged. Ignore`);
-                        }
-                        return;
-                    }
-
-                    // relogTimeout
-                    if (this._influxDPs[formerAliasId] && this._influxDPs[formerAliasId].relogTimeout) {
-                        clearTimeout(this._influxDPs[formerAliasId].relogTimeout);
-                        this._influxDPs[formerAliasId].relogTimeout = null;
-                    }
-                    // writeInitialValue below only reads the current state, it does not log it: a value waiting for
-                    // the end of blockTime would be lost, and later repeats of it would count as "not changed".
-                    // The timer is cleared synchronously, before the settings are replaced.
-                    void this.flushBlocked(formerAliasId).catch(e => this.logPushError(formerAliasId, e));
-
-                    const state = this._influxDPs[formerAliasId] ? this._influxDPs[formerAliasId].state : null;
-                    const skipped = this._influxDPs[formerAliasId] ? this._influxDPs[formerAliasId].skipped : null;
-                    const timeout = this._influxDPs[formerAliasId] ? this._influxDPs[formerAliasId].timeout : null;
-
-                    this._influxDPs[id] = customSettings as SavedInfluxDbCustomConfig;
-                    this._influxDPs[id].config = JSON.stringify(customSettings);
-                    this._influxDPs[id].realId = realId;
-                    this._influxDPs[id].state = state;
-                    this._influxDPs[id].skipped = skipped;
-                    this._influxDPs[id].timeout = timeout;
-
-                    this.setupAggregator(id, formerAliasId);
-                    void this.writeInitialValue(realId, id);
-
-                    this.log.info(`enabled logging of ${id}, Alias=${id !== realId}`);
-                } else {
-                    if (this._aliasMap[id]) {
-                        this.log.debug(`Removed Alias: ${id} !-> ${this._aliasMap[id]}`);
-                        delete this._aliasMap[id];
-                    }
-
-                    id = formerAliasId;
-
-                    if (this._influxDPs[id]) {
-                        const relogTimeout = this._influxDPs[id].relogTimeout;
-                        if (relogTimeout) {
-                            clearTimeout(relogTimeout);
-                        }
-                        const timeout = this._influxDPs[id].timeout;
-                        if (timeout) {
-                            clearTimeout(timeout);
-                        }
-                        this.clearBlocked(id);
-                        this.removeAggregator(id);
-
-                        const realId = this._influxDPs[id].realId || id;
-                        delete this._influxDPs[id];
-                        this.log.info(`disabled logging of ${id}`);
-                        if (!this._subscribeAll) {
-                            this.unsubscribeForeignStates(realId);
-                        }
-                    }
+                // While main() reads the custom settings, the changes are queued and replayed afterwards
+                if (this._pendingObjectChanges) {
+                    this._pendingObjectChanges.push({ id, obj });
+                    return;
                 }
+                this.onObjectChange(id, obj);
             },
             unload: (callback: () => void): void => {
                 void this.finish(callback);
             },
         });
+    }
+
+    /**
+     * Start, update or stop logging of a datapoint after its object was changed
+     *
+     * @param id the ID of the object
+     * @param obj the changed object, null or undefined if it was deleted
+     */
+    onObjectChange(id: string, obj: ioBroker.Object | null | undefined): void {
+        this.config.dbname ||= 'iobroker';
+        const formerAliasId = this._aliasMap[id] ? this._aliasMap[id] : id;
+        if (
+            obj?.common?.custom?.[this.namespace] &&
+            typeof obj.common.custom[this.namespace] === 'object' &&
+            obj.common.custom[this.namespace].enabled
+        ) {
+            const realId = id;
+            let checkForRemove = true;
+            if (obj.common.custom?.[this.namespace]?.aliasId) {
+                if (obj.common.custom[this.namespace].aliasId !== id) {
+                    this._aliasMap[id] = obj.common.custom[this.namespace].aliasId;
+                    this.log.debug(`Registered Alias: ${id} --> ${this._aliasMap[id]}`);
+                    id = this._aliasMap[id];
+                    checkForRemove = false;
+                } else {
+                    this.log.warn(`Ignoring Alias-ID because identical to ID for ${id}`);
+                    obj.common.custom[this.namespace].aliasId = '';
+                }
+            }
+            if (checkForRemove && this._aliasMap[id]) {
+                this.log.debug(`Removed Alias: ${id} !-> ${this._aliasMap[id]}`);
+                delete this._aliasMap[id];
+            }
+
+            // if not yet subscribed
+            if (!this._influxDPs[formerAliasId] && !this._subscribeAll) {
+                if (Object.keys(this._influxDPs).length >= 19) {
+                    // unsubscribe all subscriptions and subscribe to all
+                    for (const _id in this._influxDPs) {
+                        this.unsubscribeForeignStates(this._influxDPs[_id].realId);
+                    }
+                    this._subscribeAll = true;
+                    this.subscribeForeignStates('*');
+                } else {
+                    this.subscribeForeignStates(realId);
+                }
+            }
+
+            const customSettings: InfluxDbCustomConfigTyped = normalizeStateConfig(
+                obj.common.custom[this.namespace],
+                this.config,
+                this.log,
+                realId,
+            );
+
+            if (
+                this._influxDPs[formerAliasId] &&
+                !this._influxDPs[formerAliasId].storageTypeAdjustedInternally &&
+                JSON.stringify(customSettings) === this._influxDPs[formerAliasId].config
+            ) {
+                if (customSettings.enableDebugLogs) {
+                    this.log.debug(`Object ${id} unchanged. Ignore`);
+                }
+                return;
+            }
+
+            // relogTimeout
+            if (this._influxDPs[formerAliasId] && this._influxDPs[formerAliasId].relogTimeout) {
+                clearTimeout(this._influxDPs[formerAliasId].relogTimeout);
+                this._influxDPs[formerAliasId].relogTimeout = null;
+            }
+            // writeInitialValue below only reads the current state, it does not log it: a value waiting for
+            // the end of blockTime would be lost, and later repeats of it would count as "not changed".
+            // The timer is cleared synchronously, before the settings are replaced.
+            void this.flushBlocked(formerAliasId).catch(e => this.logPushError(formerAliasId, e));
+
+            const state = this._influxDPs[formerAliasId] ? this._influxDPs[formerAliasId].state : null;
+            const skipped = this._influxDPs[formerAliasId] ? this._influxDPs[formerAliasId].skipped : null;
+            const timeout = this._influxDPs[formerAliasId] ? this._influxDPs[formerAliasId].timeout : null;
+
+            this._influxDPs[id] = customSettings as SavedInfluxDbCustomConfig;
+            this._influxDPs[id].config = JSON.stringify(customSettings);
+            this._influxDPs[id].realId = realId;
+            this._influxDPs[id].state = state;
+            this._influxDPs[id].skipped = skipped;
+            this._influxDPs[id].timeout = timeout;
+
+            this.setupAggregator(id, formerAliasId);
+            void this.writeInitialValue(realId, id);
+
+            this.log.info(`enabled logging of ${id}, Alias=${id !== realId}`);
+        } else {
+            if (this._aliasMap[id]) {
+                this.log.debug(`Removed Alias: ${id} !-> ${this._aliasMap[id]}`);
+                delete this._aliasMap[id];
+            }
+
+            id = formerAliasId;
+
+            if (this._influxDPs[id]) {
+                const relogTimeout = this._influxDPs[id].relogTimeout;
+                if (relogTimeout) {
+                    clearTimeout(relogTimeout);
+                }
+                const timeout = this._influxDPs[id].timeout;
+                if (timeout) {
+                    clearTimeout(timeout);
+                }
+                this.clearBlocked(id);
+                this.removeAggregator(id);
+
+                const realId = this._influxDPs[id].realId || id;
+                delete this._influxDPs[id];
+                this.log.info(`disabled logging of ${id}`);
+                if (!this._subscribeAll) {
+                    this.unsubscribeForeignStates(realId);
+                }
+            }
+        }
     }
 
     setConnected(isConnected: boolean): void {
@@ -1084,6 +1128,45 @@ export class InfluxDBAdapter extends Adapter {
         return influxDockerConfig;
     }
 
+    /**
+     * Take the login (1.x) or the token (2.x/3.x) from the central credential `config.credentialId`
+     *
+     * @param config the configuration to fill, `user`/`password` or `token` are overwritten
+     * @returns the error text, or null if the credential was taken over
+     */
+    async applyCredential(config: InfluxDBAdapterConfig): Promise<string | null> {
+        const id = config.credentialId!;
+        if (!Credentials?.getCredentials) {
+            return `The credential "${id}" cannot be read: the installed @iobroker/adapter-core has no central credential storage. Please update the adapter or enter the login in the instance settings`;
+        }
+        let info: CredentialInfo | null | undefined;
+        try {
+            info = await Credentials.getCredentials(this, id);
+        } catch (e) {
+            return `Cannot read the credential "${id}": ${formatError(e)}`;
+        }
+        // getCredentials() returns { id, name, type, values }, the fields are in `values`
+        const values = info?.values;
+        if (!values) {
+            return `The credential "${id}" was not found`;
+        }
+        if (config.dbversion === '1.x') {
+            if (!values.login) {
+                return `The credential "${id}" has no login`;
+            }
+            config.user = values.login;
+            config.password = values.password || '';
+        } else {
+            const token = values.key || values.password;
+            if (!token) {
+                return `The credential "${id}" has no key or password to use as token`;
+            }
+            config.token = token;
+        }
+        this.log.info(`Using the credential "${info?.name || id}"`);
+        return null;
+    }
+
     async testConnection(msg: ioBroker.Message): Promise<void> {
         if (!msg?.message || !isObject(msg.message.config)) {
             return this.sendTo(msg.from, msg.command, { error: 'Invalid test configuration.' }, msg.callback);
@@ -1100,6 +1183,12 @@ export class InfluxDBAdapter extends Adapter {
             config.password = decodeURIComponent(config.password || '');
         } catch {
             // keep raw
+        }
+        if (config.credentialId && !config.dockerInflux?.enabled) {
+            const error = await this.applyCredential(config);
+            if (error) {
+                return this.sendTo(msg.from, msg.command, { error }, msg.callback);
+            }
         }
 
         let timeout: NodeJS.Timeout | null = null;
@@ -1468,6 +1557,25 @@ export class InfluxDBAdapter extends Adapter {
             return;
         }
 
+        if (this.config.credentialId && !this.config.dockerInflux?.enabled) {
+            const id = this.config.credentialId;
+            if (Credentials?.getCredentials && Credentials.subscribeCredentials) {
+                try {
+                    await Credentials.subscribeCredentials(this, id, () => {
+                        this.log.info(`Credentials "${id}" were changed. Restarting...`);
+                        this.restart();
+                    });
+                } catch (e) {
+                    this.log.error(`Cannot subscribe to the credential "${id}": ${formatError(e)}`);
+                }
+            }
+            const error = await this.applyCredential(this.config);
+            if (error) {
+                this.log.error(`${error}. Not connecting to the database`);
+                return;
+            }
+        }
+
         this.config.dbname ||= 'iobroker';
         this.config.port = parseInt(this.config.port as string, 10) || 0;
         if (this.config.relogLastValueOnStart === undefined) {
@@ -1567,6 +1675,13 @@ export class InfluxDBAdapter extends Adapter {
             this.log.info('No stored data from last exit found');
         }
 
+        // Subscribe to the objects before the custom settings are read: a datapoint that is enabled in between,
+        // e.g. by enableHistory while the instance starts, would be missing in the view, and its change would not
+        // be delivered. The changes are queued until the settings are applied, so an older value of the view
+        // cannot overwrite a newer change.
+        this._pendingObjectChanges = [];
+        await this.subscribeForeignObjectsAsync('*');
+
         // read all custom settings
         const doc = await this.getObjectViewAsync('system', 'custom', {});
 
@@ -1622,7 +1737,11 @@ export class InfluxDBAdapter extends Adapter {
             this.subscribeForeignStates('*');
         }
 
-        this.subscribeForeignObjects('*');
+        const pendingObjectChanges = this._pendingObjectChanges || [];
+        this._pendingObjectChanges = null;
+        for (const change of pendingObjectChanges) {
+            this.onObjectChange(change.id, change.obj);
+        }
 
         if (this.config.dockerInflux?.enabled) {
             this.config.dbversion = '2.x';
@@ -4322,6 +4441,12 @@ ${this.config.usetags ? ' |> duplicate(column: "_value", as: "value")' : ' |> pi
                     }
 
                     if (resultsFromInfluxDB && supportsAggregates) {
+                        if (this.config.usetags) {
+                            // q, ack and from are tags here: every combination of them is a series (table) of its
+                            // own, and the aggregate was calculated per combination, i.e. several values for one
+                            // interval. Merge them first, as pivot does for the fields.
+                            fluxQuery += ' |> group(columns: ["_measurement", "_field"])';
+                        }
                         if (options.step !== undefined && options.step !== null && options.step > 0) {
                             fluxQuery += ` |> window(every: ${options.step}ms)`;
                         }
