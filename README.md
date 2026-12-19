@@ -143,6 +143,37 @@ Keep the adapter setting `Store metadata information as tags` as it was in 2.x: 
 - InfluxDB 3 Core allows only a few databases (5 by default); a deleted database still counts. Migrate everything into the one database of the adapter.
 - Delete the line protocol file afterwards, it contains all of your data.
 
+## Aggregation into a time grid (write side)
+
+For states that are updated very often (inverters, battery systems, energy meters via MQTT) you can let the
+adapter write one aggregated point per interval instead of every update. Set **Aggregation interval** in the
+settings of the state (1 s ... 60 min, divisors of one hour). It is offered for every state type except
+object/array/json/file: numeric strings (e.g. from MQTT states of type `mixed`) are converted, booleans count as 1/0. Every update is taken into account, but only one
+point per interval is written, with the timestamp of the **start** of the interval (an even grid: 10:00:00.000,
+10:01:00.000, ...).
+
+Methods:
+- `avg` - time-weighted average: a value counts from its timestamp until the next update, so the result does not
+  depend on how often the source sends.
+- `integral` - value x time, e.g. W -> Wh (unit "value x hours") or kWh ("value x hours / 1000").
+- `min`, `max` (of the course, including the value held from before), `first`, `last`.
+- `sum`, `count` - of the updates (sum is only meaningful for values that are deltas).
+
+**Write running value every (s)**: 0 writes the point once, when the interval is over (after the wait for late
+updates). Otherwise the point of the running interval is written every x seconds and overwritten until it is final
+(InfluxDB replaces a point with the same timestamp).
+
+**Wait for late updates (s)**: an interval is closed this long after its end (default 2 s), so that updates
+that arrive a little late (their timestamp is in the interval) still count. Later ones are dropped and logged.
+
+**Hold last value max. (s)**: without updates, the last value is held at most this long (default 300 s, 0 =
+unlimited). After that, no points are written until the next update, so a dead source leaves a gap instead of a
+constant line. The time the adapter was stopped is never filled with a held value.
+
+On stop, the value of the running interval is written and the state of the aggregation is saved together with the
+buffer (`influxdata.json`); after a restart the interval is continued. With aggregation, de-bounce time, block time
+and "log changes only" are not used. The message `getAggregationStatus` returns the state of every aggregation.
+
 ## Retention Policy
 While Influx 1.x supports the concept of multiple **retention policies** for one database, Influx 2 by design allows only one **retention period** per bucket. Therefore, it is only possible to set one policy for the whole database/bucket with this adapter via _Default Settings -> Storage retention_. The retention selected here will be applied on the fly and can be changed at any time. Retention policies set by the adapter will never be deleted, but instead altered if required, as otherwise Influx 1.x would delete all data that the policy applied to.
 
@@ -739,6 +770,7 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 ### **WORK IN PROGRESS**
 * (GermanBluefox) Reports to the system health of admin 8.4: a token or password that cannot be read or is rejected, values that wait in the buffer because writing fails, a retention that could not be set, and datapoints with a type conflict
 * (GermanBluefox) Fixed: the alias target state was logged by itself when all states were subscribed (#609)
+* (seb2010) Added: aggregation into an even time grid on the write side (avg time weighted, integral, min, max, first, last, sum, count) with optional intermediate writes
 
 ### 5.5.2 (2026-11-28)
 * (GermanBluefox) Fixed: `getHistory` for a datapoint that is not enabled in this instance no longer enables writing of this datapoint until restart (#603)

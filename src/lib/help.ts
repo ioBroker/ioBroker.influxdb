@@ -13,6 +13,7 @@ export const COMMANDS: { command: string; write: boolean; standard?: string }[] 
     { command: 'aggregate', write: false, standard: 'history.aggregate' },
     { command: 'lastChange', write: false, standard: 'history.lastChange' },
     { command: 'getEnabledDPs', write: false },
+    { command: 'getAggregationStatus', write: false },
     { command: 'getDatapoints', write: false },
     { command: 'getRawEntries', write: false },
     { command: 'getDpStatistics', write: false },
@@ -84,7 +85,10 @@ ioBroker (family history): the same names, parameters and answers in history, sq
   only the newest 10000 stored values are searched: limited true = it had it already then.
 - getEnabledDPs {}: the states this instance logs: {[id]: their settings (enabled, changesOnly, debounceTime,
   blockTime, changesMinDelta, changesRelogInterval, ignoreZero, ignoreBelowNumber, ignoreAboveNumber, round,
-  storageType, aliasId, customTags, ...)}.
+  storageType, aliasId, customTags, aggregateInterval, aggregateMethod, ...)}.
+- getAggregationStatus {}: the states written aggregated into an even time grid (setting aggregateInterval):
+  {now, aggregations: {[id]: {options, bucketStart, samplesInBucket, preview, lastVal, totalSamples,
+  lateSamples, finalPoints, intermediatePoints, lastFinal}}}. Such a state has one point per interval at its start.
 - getDatapoints {}: every measurement of the database, also the ones no longer logged: {success, result: [{id,
   type: Number | String | Boolean | null}]}.
 - getRawEntries {id, start?, end?, limit? (1-5000, default 100), offset? (default 0), sort? desc (default) | asc,

@@ -24,6 +24,15 @@ import {
 } from './lib/errors';
 import { normalizeCustomTags } from './lib/customTags';
 import { normalizeSeriesBuffer } from './lib/bufferFile';
+import {
+    AGGREGATE_INTERVALS,
+    AGGREGATE_METHODS,
+    Aggregator,
+    type AggregatedPoint,
+    type AggregatorOptions,
+    type AggregatorSnapshot,
+    type WriteAggregateMethod,
+} from './lib/aggregator';
 import { deleteRangeProblem, parseDeleteRequests, toTimestamp, type DeleteRange } from './lib/deleteRequests';
 import { COMMANDS, HELP } from './lib/help';
 import { healthFindings, type HealthInput, type LoginProblem, typeConflictText } from './lib/health';
@@ -214,6 +223,53 @@ function parseNumberWithNull(value: any): number | null {
     return null;
 }
 
+/** Default wait after the end of an aggregation interval, for updates that arrive late */
+const AGGREGATE_GRACE_MS = 2000;
+/** How often the aggregations are checked for completed intervals / due intermediate values */
+const AGGREGATE_TICK_MS = 250;
+
+/**
+ * Normalize the settings of the write-side aggregation. With aggregation, the filters that drop updates
+ * (debounce, block time, changes only) make no sense: every update has to reach the aggregation.
+ */
+function normalizeAggregation(customConfig: InfluxDbCustomConfig, log?: ioBroker.Logger, id?: string): void {
+    const typed = customConfig as unknown as InfluxDbCustomConfigTyped;
+    let interval = parseNumber(customConfig.aggregateInterval, 0);
+    if (interval && !(AGGREGATE_INTERVALS as readonly number[]).includes(interval)) {
+        log?.warn(
+            `Aggregation interval ${interval}s of ${id} is not supported (allowed: ${AGGREGATE_INTERVALS.join(', ')}s). Aggregation disabled.`,
+        );
+        interval = 0;
+    }
+    typed.aggregateInterval = interval;
+    const method = String(customConfig.aggregateMethod || 'avg') as WriteAggregateMethod;
+    typed.aggregateMethod = (AGGREGATE_METHODS as readonly string[]).includes(method) ? method : 'avg';
+    let writeInterval = parseNumber(customConfig.aggregateWriteInterval, 0);
+    if (writeInterval < 0 || (interval && writeInterval >= interval)) {
+        writeInterval = 0;
+    }
+    typed.aggregateWriteInterval = writeInterval;
+    const maxHold = parseNumber(customConfig.aggregateMaxHold, 300);
+    typed.aggregateMaxHold = maxHold > 0 ? maxHold : 0;
+    const divisor = parseNumber(customConfig.aggregateIntegralDivisor, 3600);
+    typed.aggregateIntegralDivisor = divisor > 0 ? divisor : 3600;
+    const grace = parseNumber(customConfig.aggregateGrace, AGGREGATE_GRACE_MS / 1000);
+    typed.aggregateGrace = Math.min(Math.max(grace, 0), 60);
+
+    if (interval) {
+        typed.debounceTime = 0;
+        typed.blockTime = 0;
+        typed.changesOnly = false;
+        typed.changesRelogInterval = 0;
+        typed.changesMinDelta = 0;
+        // aggregates are numbers: a measurement written as string or boolean can not hold them
+        if (typed.storageType === 'String' || typed.storageType === 'Boolean') {
+            log?.warn(`storageType ${typed.storageType} of ${id} ignored, because aggregation writes numbers`);
+            typed.storageType = 'Number';
+        }
+    }
+}
+
 function normalizeStateConfig(
     customConfig: InfluxDbCustomConfig,
     defaultConfig: InfluxDBAdapterConfig,
@@ -266,6 +322,8 @@ function normalizeStateConfig(
 
     customConfig.storageType ||= false;
 
+    normalizeAggregation(customConfig, log, id);
+
     const { tags, invalid } = normalizeCustomTags(customConfig.customTags);
     if (invalid.length) {
         log?.warn(`Ignoring invalid custom tags of ${id}: ${invalid.join(', ')}`);
@@ -307,6 +365,15 @@ export class InfluxDBAdapter extends Adapter {
     /** Writes the buffer once the backoff after a temporary server error is over */
     private _writeBackoffTimer: NodeJS.Timeout | null = null;
     private _seriesBuffer: { [id: string]: ValuesForInflux[] } = {};
+    /** Write-side aggregation per datapoint (key like _influxDPs: the alias ID if set) */
+    private readonly _aggregators: Map<string, Aggregator> = new Map();
+    private _aggregateTicker: NodeJS.Timeout | null = null;
+    /** Aggregation states read from the cache file of the last stop, taken over when the datapoint is set up */
+    private _restoredAggregates: { [id: string]: AggregatorSnapshot } = {};
+    /** Aggregation states to save on stop */
+    private _aggregateSnapshots: { [id: string]: AggregatorSnapshot } = {};
+    /** Aggregation points produced before the DB client exists (start-up): written as soon as it does */
+    private _aggregatePending: { id: string; state: ioBroker.State }[] = [];
     private _conflictingPoints: { [id: string]: number } = {};
     private readonly _errorPoints: { [id: string]: number } = {};
     /** The login does not work, for the system health of admin */
@@ -433,6 +500,7 @@ export class InfluxDBAdapter extends Adapter {
                     this._influxDPs[id].skipped = skipped;
                     this._influxDPs[id].timeout = timeout;
 
+                    this.setupAggregator(id, formerAliasId);
                     void this.writeInitialValue(realId, id);
 
                     this.log.info(`enabled logging of ${id}, Alias=${id !== realId}`);
@@ -454,6 +522,7 @@ export class InfluxDBAdapter extends Adapter {
                             clearTimeout(timeout);
                         }
                         this.clearBlocked(id);
+                        this.removeAggregator(id);
 
                         const realId = this._influxDPs[id].realId || id;
                         delete this._influxDPs[id];
@@ -847,6 +916,8 @@ export class InfluxDBAdapter extends Adapter {
             this.log.error('No DB client created');
             return;
         }
+        // aggregation points of the start (restored intervals) wait for the client: now they can be buffered
+        this.writePendingAggregatedPoints();
 
         try {
             const dbNames: string[] = await this._client.getDatabaseNames();
@@ -1343,6 +1414,15 @@ export class InfluxDBAdapter extends Adapter {
                 this.disableHistory(msg);
             } else if (msg.command === 'getEnabledDPs') {
                 this.getEnabledDPs(msg);
+            } else if (msg.command === 'getAggregationStatus') {
+                const now = Date.now();
+                const aggregations: { [id: string]: ReturnType<Aggregator['status']> } = {};
+                for (const [id, aggregator] of this._aggregators) {
+                    aggregations[id] = aggregator.status(now);
+                }
+                if (msg.callback) {
+                    this.sendTo(msg.from, msg.command, { now, aggregations }, msg.callback);
+                }
             } else if (msg.command === 'stopInstance') {
                 void this.finish(() => {
                     if (msg.callback) {
@@ -1475,6 +1555,9 @@ export class InfluxDBAdapter extends Adapter {
                 if (tempData.conflictingPoints) {
                     this._conflictingPoints = tempData.conflictingPoints;
                 }
+                if (tempData.aggregates && typeof tempData.aggregates === 'object') {
+                    this._restoredAggregates = tempData.aggregates;
+                }
                 this.log.info(
                     `Buffer initialized with data for ${this._seriesBufferCounter} points and ${Object.keys(this._conflictingPoints).length} conflicts from last exit`,
                 );
@@ -1517,6 +1600,7 @@ export class InfluxDBAdapter extends Adapter {
                     this.log.debug(`enabled logging of ${id}, Alias=${id !== realId} points now activated`);
 
                     this._influxDPs[id].realId = realId;
+                    this.setupAggregator(id);
                     await this.writeInitialValue(realId, id);
                 }
             }
@@ -1724,8 +1808,218 @@ datasources:
         );
     }
 
+    /** The options of the aggregation of a datapoint, null if it has none */
+    aggregatorOptions(settings: InfluxDbCustomConfigTyped | undefined): AggregatorOptions | null {
+        if (!settings?.aggregateInterval) {
+            return null;
+        }
+        return {
+            interval: settings.aggregateInterval * 1000,
+            method: settings.aggregateMethod,
+            writeInterval: settings.aggregateWriteInterval * 1000,
+            maxHold: settings.aggregateMaxHold * 1000,
+            integralDivisor: settings.aggregateIntegralDivisor,
+            grace: settings.aggregateGrace * 1000,
+        };
+    }
+
+    /**
+     * Create, adapt or remove the aggregation of a datapoint after its settings were (re)read.
+     *
+     * @param id the ID the datapoint is logged as (alias ID if set)
+     * @param formerId the ID it was logged as before (an alias may have changed)
+     */
+    setupAggregator(id: string, formerId: string = id): void {
+        const options = this.aggregatorOptions(this._influxDPs[id]);
+        const existing = this._aggregators.get(formerId);
+        if (formerId !== id && existing) {
+            // other measurement: finish the old one
+            this.removeAggregator(formerId);
+        }
+        const current = this._aggregators.get(id);
+
+        if (!options) {
+            if (current) {
+                this.removeAggregator(id);
+            }
+            return;
+        }
+
+        if (current?.isCompatible(options)) {
+            current.updateOptions(options);
+        } else {
+            const aggregator = new Aggregator(options);
+            if (current) {
+                // interval or method changed: write what the old one has, continue the held value
+                const snapshot = current.snapshot(Date.now());
+                this.removeAggregator(id);
+                if (snapshot.lastVal !== null && snapshot.lastTs !== null) {
+                    aggregator.seed(snapshot.lastTs, snapshot.lastVal);
+                }
+            } else if (this._restoredAggregates[id]) {
+                const snapshot = this._restoredAggregates[id];
+                delete this._restoredAggregates[id];
+                if (aggregator.restore(snapshot)) {
+                    this.log.info(
+                        `aggregation[${id}] restored bucket=${snapshot.bucket ? snapshot.bucket.start : 'none'} lastTs=${snapshot.lastTs} savedAt=${snapshot.savedAt}`,
+                    );
+                } else {
+                    this.log.info(`aggregation[${id}] state of last stop discarded (settings changed)`);
+                }
+            }
+            this._aggregators.set(id, aggregator);
+        }
+        this.log.info(
+            `aggregation[${id}] enabled interval=${options.interval / 1000}s method=${options.method} write=${options.writeInterval / 1000}s maxHold=${options.maxHold / 1000}s divisor=${options.integralDivisor} grace=${options.grace / 1000}s`,
+        );
+        this.startAggregateTicker();
+    }
+
+    /** Stop the aggregation of a datapoint and write the value of the running interval */
+    removeAggregator(id: string): void {
+        const aggregator = this._aggregators.get(id);
+        if (!aggregator) {
+            return;
+        }
+        this._aggregators.delete(id);
+        const now = Date.now();
+        const points = aggregator.collect(now);
+        const partial = aggregator.partial(now);
+        if (partial) {
+            points.push(partial);
+        }
+        this.writeAggregatedPoints(id, points);
+        this.log.info(`aggregation[${id}] disabled`);
+    }
+
+    startAggregateTicker(): void {
+        if (!this._aggregateTicker && !this._finished) {
+            this._aggregateTicker = setInterval(() => this.aggregateTick(), AGGREGATE_TICK_MS);
+        }
+    }
+
+    stopAggregateTicker(): void {
+        if (this._aggregateTicker) {
+            clearInterval(this._aggregateTicker);
+            this._aggregateTicker = null;
+        }
+    }
+
+    aggregateTick(): void {
+        const now = Date.now();
+        for (const [id, aggregator] of this._aggregators) {
+            const points = aggregator.collect(now);
+            if (points.length) {
+                this.writeAggregatedPoints(id, points);
+            }
+        }
+    }
+
+    /** Feed an update into the aggregation. Synchronous, because it is called from pushHistory (#595) */
+    addToAggregator(id: string, aggregator: Aggregator, state: ioBroker.State): void {
+        const settings = this._influxDPs[id];
+        let val: unknown = state.val;
+        if (typeof val === 'boolean') {
+            val = val ? 1 : 0;
+        }
+        if (typeof val !== 'number' || !isFinite(val)) {
+            this.logSkipOnce(
+                id,
+                new UnstorableValueError(
+                    'type',
+                    `Skipping value "${String(state.val)}" for ${id}: aggregation needs numbers`,
+                ),
+            );
+            return;
+        }
+        const ts = parseInt(state.ts as unknown as string, 10);
+        settings.state = state;
+        const lateBefore = aggregator.lateSamples;
+        settings.enableDebugLogs && this.log.debug(`aggregation[${id}] sample ts=${ts} val=${val}`);
+        const points = aggregator.add(ts, val);
+        if (aggregator.lateSamples !== lateBefore) {
+            const msg = `aggregation[${id}] late sample ts=${ts} val=${val} ignored, its interval is already written (${aggregator.lateSamples} so far)`;
+            if (aggregator.lateSamples === 1) {
+                this.log.warn(
+                    `${msg}. It arrived more than ${aggregator.getOptions().grace / 1000}s after the end of its interval: increase "Wait for late updates"?`,
+                );
+            } else {
+                settings.enableDebugLogs && this.log.debug(msg);
+            }
+        }
+        if (points.length) {
+            this.writeAggregatedPoints(id, points);
+        }
+    }
+
+    /** Write points of the aggregation; a later point of the same interval overwrites the earlier one */
+    writeAggregatedPoints(id: string, points: AggregatedPoint[]): void {
+        const settings = this._influxDPs[id];
+        for (const point of points) {
+            settings?.enableDebugLogs &&
+                this.log.debug(
+                    `aggregation[${id}] ${point.final ? 'final' : 'intermediate'} ts=${point.ts} val=${point.val} samples=${point.samples} coverage=${point.coverage}`,
+                );
+            // from/q/ack must be the same for every write of an interval: with usetags they are tags, and other
+            // tag values would create a second point instead of overwriting the first one
+            const state: ioBroker.State = {
+                val: point.val,
+                ts: point.ts,
+                lc: point.ts,
+                ack: true,
+                q: 0,
+                from: `system.adapter.${this.namespace}`,
+            };
+            if (!this._client) {
+                // during the start, before connect() created the client: pushValueIntoDB would drop the point
+                const pending = this._aggregatePending;
+                const last = pending.length ? pending[pending.length - 1] : null;
+                if (last && last.id === id && last.state.ts === state.ts) {
+                    last.state = state; // a newer value of the same interval
+                } else {
+                    pending.push({ id, state });
+                }
+                continue;
+            }
+            void this.pushHelper(id, state).catch(e => this.logPushError(id, e));
+        }
+    }
+
+    /** Put an aggregation point into the buffer without a DB client (it is saved to the buffer file on stop) */
+    async bufferAggregatedPoint(id: string, state: ioBroker.State): Promise<void> {
+        await this.addPointToSeriesBuffer(id, {
+            value: state.val as number,
+            time: state.ts,
+            from: state.from || '',
+            q: 0,
+            ack: true,
+        });
+    }
+
+    /** Write the aggregation points that were produced before the DB client existed */
+    writePendingAggregatedPoints(): void {
+        const pending = this._aggregatePending;
+        this._aggregatePending = [];
+        if (pending.length) {
+            this.log.debug(`aggregation: writing ${pending.length} points of the start`);
+        }
+        for (const { id, state } of pending) {
+            void this.pushHelper(id, state).catch(e => this.logPushError(id, e));
+        }
+    }
+
     async writeInitialValue(realId: string, id: string): Promise<void> {
         const state = await this.getForeignStateAsync(realId);
+        const aggregator = this._aggregators.get(id);
+        if (state && aggregator) {
+            // the current value is held from its timestamp on, but it is no update in this interval
+            const val = typeof state.val === 'boolean' ? (state.val ? 1 : 0) : parseFloat(state.val as string);
+            if (isFinite(val)) {
+                this._influxDPs[id]?.enableDebugLogs &&
+                    this.log.debug(`aggregation[${id}] seed ts=${state.ts} val=${val}`);
+                this.writeAggregatedPoints(id, aggregator.seed(state.ts, val));
+            }
+        }
         if (state && this._influxDPs[id]) {
             state.from = `system.adapter.${this.namespace}`;
             this._influxDPs[id].state = state;
@@ -1778,6 +2072,12 @@ datasources:
                 if (isFinite(state.val as unknown as number)) {
                     state.val = parseFloat(state.val);
                 }
+            }
+
+            const aggregator = this._aggregators.get(id);
+            if (aggregator && (timerRelog || blockReleased)) {
+                // the aggregation writes every interval by itself
+                return;
             }
 
             settings.enableDebugLogs &&
@@ -1842,6 +2142,12 @@ datasources:
                         this.log.debug(
                             `value ignored because above ${settings.ignoreAboveNumber} for ${id}, new-value=${state.val}, ts=${state.ts}`,
                         );
+                    return;
+                }
+
+                if (aggregator) {
+                    // every update counts: debounce, blockTime and changesOnly are switched off for aggregation
+                    this.addToAggregator(id, aggregator, state);
                     return;
                 }
 
@@ -2250,7 +2556,13 @@ datasources:
         }
 
         this._seriesBuffer[id] ||= [];
-        this._seriesBuffer[id].push(stateObj);
+        const buffered = this._seriesBuffer[id];
+        if (this._aggregators.has(id) && buffered.length && buffered[buffered.length - 1].time === stateObj.time) {
+            // a newer value of the same aggregation interval: InfluxDB would overwrite the point anyway
+            buffered[buffered.length - 1] = stateObj;
+            return;
+        }
+        buffered.push(stateObj);
         this._seriesBufferCounter++;
         if (
             this._seriesBufferCounter > (this.config.seriesBufferMax as number) &&
@@ -2608,21 +2920,27 @@ datasources:
 
     writeFileBufferToDisk(): void {
         // write buffered values into cache file to process it by next start
-        if (this._seriesBufferCounter) {
+        const aggregates = Object.keys(this._aggregateSnapshots).length;
+        if (this._seriesBufferCounter || aggregates) {
             const fileData: {
                 seriesBufferCounter: number;
                 seriesBuffer: { [id: string]: ValuesForInflux[] };
                 conflictingPoints: { [id: string]: number };
+                aggregates?: { [id: string]: AggregatorSnapshot };
             } = {
                 seriesBufferCounter: this._seriesBufferCounter,
                 seriesBuffer: this._seriesBuffer,
                 conflictingPoints: this._conflictingPoints,
             };
+            if (aggregates) {
+                // ignored by older versions, which only read seriesBuffer and conflictingPoints
+                fileData.aggregates = this._aggregateSnapshots;
+            }
 
             try {
                 writeFileSync(this._cacheFile, JSON.stringify(fileData), 'utf-8');
-                this.log.warn(
-                    `Store data for ${fileData.seriesBufferCounter} points and ${Object.keys(fileData.conflictingPoints).length} conflicts`,
+                this.log[this._seriesBufferCounter ? 'warn' : 'info'](
+                    `Store data for ${fileData.seriesBufferCounter} points, ${Object.keys(fileData.conflictingPoints).length} conflicts and ${aggregates} aggregations`,
                 );
             } catch (error) {
                 this.log.warn(`Could not save non-stored data to file: ${formatError(error)}`);
@@ -3235,6 +3553,46 @@ datasources:
             clearTimeout(this._writeBackoffTimer);
             this._writeBackoffTimer = null;
         }
+        this.stopAggregateTicker();
+        if (this._client) {
+            this.writePendingAggregatedPoints();
+        } else {
+            // stopped before the client existed: keep the points in the buffer file
+            for (const { id, state } of this._aggregatePending.splice(0)) {
+                await this.bufferAggregatedPoint(id, state);
+            }
+        }
+        const now = Date.now();
+        for (const [id, aggregator] of this._aggregators) {
+            // write what is known about the running interval and continue it after the restart
+            const points = aggregator.collect(now);
+            const partial = aggregator.partial(now);
+            if (partial) {
+                points.push(partial);
+            }
+            for (const point of points) {
+                const state: ioBroker.State = {
+                    val: point.val,
+                    ts: point.ts,
+                    lc: point.ts,
+                    ack: true,
+                    q: 0,
+                    from: `system.adapter.${this.namespace}`,
+                };
+                try {
+                    if (this._client) {
+                        await this.pushHelper(id, state);
+                    } else {
+                        await this.bufferAggregatedPoint(id, state);
+                    }
+                } catch (error) {
+                    this.logPushError(id, error);
+                }
+            }
+            this._aggregateSnapshots[id] = aggregator.snapshot(now);
+            this.log.info(`aggregation[${id}] stopped savedAt=${now}`);
+        }
+
         for (const id in this._influxDPs) {
             if (!Object.prototype.hasOwnProperty.call(this._influxDPs, id)) {
                 continue;

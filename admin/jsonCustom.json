@@ -10,7 +10,8 @@
       "max": 86400000,
       "defaultFunc": "customObj && customObj.common && customObj.common.type === 'number' ? instanceObj.native.debounceTime : 0",
       "label": "De-bounce time",
-      "help": "De-bounce interval(ms)"
+      "help": "De-bounce interval(ms)",
+      "disabled": "!!data.aggregateInterval"
     },
     "blockTime": {
       "type": "number",
@@ -19,14 +20,16 @@
       "max": 86400000,
       "label": "Block time",
       "defaultFunc": "(data.debounce || data.debounce === '0' || data.debounce === 0) ? parseInt(data.debounce, 10) : instanceObj.native.blockTime",
-      "help": "blockTime"
+      "help": "blockTime",
+      "disabled": "!!data.aggregateInterval"
     },
     "changesOnly": {
       "newLine": true,
       "type": "checkbox",
       "label": "log changes only",
       "defaultFunc": "customObj && customObj.common && customObj.common.type === 'number'",
-      "sm": 6
+      "sm": 6,
+      "disabled": "!!data.aggregateInterval"
     },
     "changesRelogInterval": {
       "newLine": true,
@@ -37,7 +40,7 @@
       "help": "0 = disabled",
       "defaultFunc": "instanceObj.native.changesRelogInterval",
       "sm": 6,
-      "disabled": "!data.changesOnly"
+      "disabled": "!data.changesOnly || !!data.aggregateInterval"
     },
     "changesMinDelta": {
       "type": "number",
@@ -47,7 +50,7 @@
       "default": 0,
       "sm": 6,
       "help": "0 = disable delta check",
-      "disabled": "!data.changesOnly"
+      "disabled": "!data.changesOnly || !!data.aggregateInterval"
     },
     "ignoreBelowNumber": {
       "newLine": true,
@@ -80,7 +83,8 @@
       "label": "Disable charting optimized logging of skipped values",
       "type": "checkbox",
       "sm": 12,
-      "defaultFunc": "instanceObj.native.disableSkippedValueLogging || false"
+      "defaultFunc": "instanceObj.native.disableSkippedValueLogging || false",
+      "disabled": "!!data.aggregateInterval"
     },
     "storageType": {
       "newLine": true,
@@ -106,6 +110,182 @@
       ],
       "default": "",
       "sm": 6
+    },
+    "_aggregationHeader": {
+      "newLine": true,
+      "type": "header",
+      "size": 5,
+      "text": "Aggregation into time grid",
+      "hidden": "!customObj || !customObj.common || ['object', 'array', 'json', 'file'].includes(customObj.common.type)"
+    },
+    "aggregateInterval": {
+      "newLine": true,
+      "type": "select",
+      "label": "Aggregation interval",
+      "help": "aggr_interval_help",
+      "sm": 6,
+      "default": 0,
+      "options": [
+        {
+          "value": 0,
+          "label": "Disabled"
+        },
+        {
+          "value": 1,
+          "label": "1 s"
+        },
+        {
+          "value": 2,
+          "label": "2 s"
+        },
+        {
+          "value": 5,
+          "label": "5 s"
+        },
+        {
+          "value": 10,
+          "label": "10 s"
+        },
+        {
+          "value": 15,
+          "label": "15 s"
+        },
+        {
+          "value": 30,
+          "label": "30 s"
+        },
+        {
+          "value": 60,
+          "label": "1 min"
+        },
+        {
+          "value": 120,
+          "label": "2 min"
+        },
+        {
+          "value": 300,
+          "label": "5 min"
+        },
+        {
+          "value": 600,
+          "label": "10 min"
+        },
+        {
+          "value": 900,
+          "label": "15 min"
+        },
+        {
+          "value": 1200,
+          "label": "20 min"
+        },
+        {
+          "value": 1800,
+          "label": "30 min"
+        },
+        {
+          "value": 3600,
+          "label": "60 min"
+        }
+      ],
+      "hidden": "!customObj || !customObj.common || ['object', 'array', 'json', 'file'].includes(customObj.common.type)"
+    },
+    "aggregateMethod": {
+      "type": "select",
+      "label": "Aggregation method",
+      "sm": 6,
+      "default": "avg",
+      "hidden": "!data.aggregateInterval",
+      "options": [
+        {
+          "value": "avg",
+          "label": "Time-weighted average"
+        },
+        {
+          "value": "min",
+          "label": "Minimum"
+        },
+        {
+          "value": "max",
+          "label": "Maximum"
+        },
+        {
+          "value": "first",
+          "label": "First value"
+        },
+        {
+          "value": "last",
+          "label": "Last value"
+        },
+        {
+          "value": "sum",
+          "label": "Sum of updates"
+        },
+        {
+          "value": "count",
+          "label": "Number of updates"
+        },
+        {
+          "value": "integral",
+          "label": "Integral (e.g. W to Wh)"
+        }
+      ]
+    },
+    "aggregateIntegralDivisor": {
+      "newLine": true,
+      "type": "select",
+      "label": "Integral unit",
+      "sm": 6,
+      "default": 3600,
+      "hidden": "!data.aggregateInterval || data.aggregateMethod !== 'integral'",
+      "options": [
+        {
+          "value": 1,
+          "label": "value x seconds"
+        },
+        {
+          "value": 60,
+          "label": "value x minutes"
+        },
+        {
+          "value": 3600,
+          "label": "value x hours (W to Wh)"
+        },
+        {
+          "value": 3600000,
+          "label": "value x hours / 1000 (W to kWh)"
+        }
+      ]
+    },
+    "aggregateWriteInterval": {
+      "newLine": true,
+      "type": "number",
+      "label": "Write running value every (s)",
+      "help": "aggr_write_help",
+      "sm": 6,
+      "min": 0,
+      "max": 3599,
+      "default": 0,
+      "hidden": "!data.aggregateInterval"
+    },
+    "aggregateMaxHold": {
+      "type": "number",
+      "label": "Hold last value max. (s)",
+      "help": "aggr_hold_help",
+      "sm": 6,
+      "min": 0,
+      "max": 86400,
+      "default": 300,
+      "hidden": "!data.aggregateInterval"
+    },
+    "aggregateGrace": {
+      "type": "number",
+      "label": "Wait for late updates (s)",
+      "help": "aggr_grace_help",
+      "sm": 6,
+      "min": 0,
+      "max": 60,
+      "default": 2,
+      "hidden": "!data.aggregateInterval"
     },
     "aliasId": {
       "newLine": true,
