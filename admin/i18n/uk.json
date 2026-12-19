@@ -144,7 +144,7 @@
     "Hold last value max. (s)": "Hold last value max. (s)",
     "aggr_hold_help": "Without updates, the last value counts at most this long; 0 = unlimited",
     "Wait for late updates (s)": "Wait for late updates (s)",
-    "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)"
+    "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)",
     "Credentials": "Облікові дані",
     "credentialId help": "Необов'язково: взяти логін (1.x) або токен (2.x/3.x) з центрального сховища облікових даних (Налаштування → Облікові дані). Якщо вибрано, поля нижче не використовуються."
 }

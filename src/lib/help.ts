@@ -88,7 +88,8 @@ ioBroker (family history): the same names, parameters and answers in history, sq
   storageType, aliasId, customTags, aggregateInterval, aggregateMethod, ...)}.
 - getAggregationStatus {}: the states written aggregated into an even time grid (setting aggregateInterval):
   {now, aggregations: {[id]: {options, bucketStart, samplesInBucket, preview, lastVal, totalSamples,
-  lateSamples, finalPoints, intermediatePoints, lastFinal}}}. Such a state has one point per interval at its start.
+  lateSamples, futureSamples, finalPoints, intermediatePoints, lastFinal}}}. Such a state has one point per
+  interval at its start.
 - getDatapoints {}: every measurement of the database, also the ones no longer logged: {success, result: [{id,
   type: Number | String | Boolean | null}]}.
 - getRawEntries {id, start?, end?, limit? (1-5000, default 100), offset? (default 0), sort? desc (default) | asc,

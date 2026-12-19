@@ -253,6 +253,8 @@ function parseNumberWithNull(value: any): number | null {
 const AGGREGATE_GRACE_MS = 2000;
 /** How often the aggregations are checked for completed intervals / due intermediate values */
 const AGGREGATE_TICK_MS = 250;
+/** A timestamp further in the future than this is logged as a warning (once per datapoint) */
+const AGGREGATE_FUTURE_WARN_MS = 60000;
 
 /**
  * Normalize the settings of the write-side aggregation. With aggregation, the filters that drop updates
@@ -403,6 +405,8 @@ export class InfluxDBAdapter extends Adapter {
     private _aggregateSnapshots: { [id: string]: AggregatorSnapshot } = {};
     /** Aggregation points produced before the DB client exists (start-up): written as soon as it does */
     private _aggregatePending: { id: string; state: ioBroker.State }[] = [];
+    /** Datapoints already warned about a timestamp in the future */
+    private readonly _aggregateFutureWarned: Set<string> = new Set();
     private _conflictingPoints: { [id: string]: number } = {};
     private readonly _errorPoints: { [id: string]: number } = {};
     /** The login does not work, for the system health of admin */
@@ -2055,7 +2059,14 @@ datasources:
         settings.state = state;
         const lateBefore = aggregator.lateSamples;
         settings.enableDebugLogs && this.log.debug(`aggregation[${id}] sample ts=${ts} val=${val}`);
-        const points = aggregator.add(ts, val);
+        const now = Date.now();
+        if (ts - now > AGGREGATE_FUTURE_WARN_MS && !this._aggregateFutureWarned.has(id)) {
+            this._aggregateFutureWarned.add(id);
+            this.log.warn(
+                `aggregation[${id}] the timestamp ${ts} of an update is ${Math.round((ts - now) / 1000)}s in the future (clock of the source?): the time of arrival is used instead`,
+            );
+        }
+        const points = aggregator.add(ts, val, now);
         if (aggregator.lateSamples !== lateBefore) {
             const msg = `aggregation[${id}] late sample ts=${ts} val=${val} ignored, its interval is already written (${aggregator.lateSamples} so far)`;
             if (aggregator.lateSamples === 1) {
@@ -2136,7 +2147,7 @@ datasources:
             if (isFinite(val)) {
                 this._influxDPs[id]?.enableDebugLogs &&
                     this.log.debug(`aggregation[${id}] seed ts=${state.ts} val=${val}`);
-                this.writeAggregatedPoints(id, aggregator.seed(state.ts, val));
+                this.writeAggregatedPoints(id, aggregator.seed(state.ts, val, Date.now()));
             }
         }
         if (state && this._influxDPs[id]) {

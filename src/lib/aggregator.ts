@@ -54,6 +54,8 @@ interface Bucket {
     min: number;
     max: number;
     first: number | null;
+    /** Timestamp of first (missing in a snapshot of an older version) */
+    firstTs?: number | null;
     /** Value held at the start of the interval (carried over from the interval before) */
     startVal: number | null;
     /** Sum of value * ms */
@@ -82,6 +84,7 @@ export interface AggregatorStatus {
     lastTs: number | null;
     totalSamples: number;
     lateSamples: number;
+    futureSamples: number;
     finalPoints: number;
     intermediatePoints: number;
     lastFinal: { ts: number; val: number; samples: number; coverage: number } | null;
@@ -100,6 +103,8 @@ export class Aggregator {
     // statistics for debugging
     public totalSamples = 0;
     public lateSamples = 0;
+    /** Updates with a timestamp after the time of arrival */
+    public futureSamples = 0;
     public finalPoints = 0;
     public intermediatePoints = 0;
     public lastFinal: AggregatorStatus['lastFinal'] = null;
@@ -135,17 +140,23 @@ export class Aggregator {
      *
      * @param ts timestamp of the value (state.ts), not the time of arrival
      * @param val the value
+     * @param now the time of arrival: a timestamp after it is replaced by it (see notAfter())
      * @returns the intervals that were completed by this update (ts in a later interval)
      */
-    add(ts: number, val: number): AggregatedPoint[] {
-        return this.feed(ts, val, true);
+    add(ts: number, val: number, now?: number): AggregatedPoint[] {
+        return this.feed(this.notAfter(ts, now), val, true);
     }
 
     /**
      * A known value that is no update in the interval, e.g. the current state read on start. It is held, but
      * not counted (count/sum/min/max/first only look at real updates).
+     *
+     * @param ts timestamp of the value
+     * @param val the value
+     * @param now the current time: a timestamp after it is replaced by it (see notAfter())
      */
-    seed(ts: number, val: number): AggregatedPoint[] {
+    seed(ts: number, val: number, now?: number): AggregatedPoint[] {
+        ts = this.notAfter(ts, now);
         if (this.lastTs !== null && ts <= this.lastTs) {
             return [];
         }
@@ -157,6 +168,19 @@ export class Aggregator {
             return [];
         }
         return this.feed(ts, val, false);
+    }
+
+    /**
+     * A timestamp in the future (the clock of the source is ahead, or a script sets it in µs) would close every
+     * interval up to it at once with the held value, and every correct update after it would be dropped as late
+     * until that time is reached. Such a value is known from its arrival on, so it counts from then.
+     */
+    private notAfter(ts: number, now: number | undefined): number {
+        if (now !== undefined && ts > now) {
+            this.futureSamples++;
+            return now;
+        }
+        return ts;
     }
 
     private feed(ts: number, val: number, isSample: boolean): AggregatedPoint[] {
@@ -184,14 +208,22 @@ export class Aggregator {
             this.openBucket(this.gridStart(ts));
         }
         const b = this.bucket!;
-        // out of order within the interval: the value counts from the point already integrated
+        // Older than the last value (out of order within the running interval): it counts for count, sum, min,
+        // max and first, but the newer value stays the one that is held. The time between the two was already
+        // integrated with the value held then, so the error stays within that time.
+        const outOfOrder = this.lastTs !== null && ts < this.lastTs;
         const t = Math.max(ts, b.cursor);
-        this.integrate(b, t);
+        if (!outOfOrder) {
+            this.integrate(b, t);
+        }
 
         if (isSample) {
             b.samples++;
             b.sum += val;
-            b.first ??= val;
+            if (b.first === null || (typeof b.firstTs === 'number' && ts < b.firstTs)) {
+                b.first = val;
+                b.firstTs = ts;
+            }
             this.totalSamples++;
         }
         if (val < b.min) {
@@ -200,9 +232,11 @@ export class Aggregator {
         if (val > b.max) {
             b.max = val;
         }
-        this.lastVal = val;
-        this.lastTs = t;
-        this.holdLimit = null;
+        if (!outOfOrder) {
+            this.lastVal = val;
+            this.lastTs = t;
+            this.holdLimit = null;
+        }
         return out;
     }
 
@@ -321,6 +355,7 @@ export class Aggregator {
             lastTs: this.lastTs,
             totalSamples: this.totalSamples,
             lateSamples: this.lateSamples,
+            futureSamples: this.futureSamples,
             finalPoints: this.finalPoints,
             intermediatePoints: this.intermediatePoints,
             lastFinal: this.lastFinal,
@@ -354,6 +389,7 @@ export class Aggregator {
             min: heldAtStart ?? Infinity,
             max: heldAtStart ?? -Infinity,
             first: null,
+            firstTs: null,
             startVal: heldAtStart,
             integral: 0,
             covered: 0,

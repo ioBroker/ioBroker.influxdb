@@ -144,7 +144,7 @@
     "Hold last value max. (s)": "Letzten Wert max. halten (s)",
     "aggr_hold_help": "Ohne Aktualisierung zählt der letzte Wert höchstens so lange; 0 = unbegrenzt",
     "Wait for late updates (s)": "Auf verspätete Aktualisierungen warten (s)",
-    "aggr_grace_help": "So lange nach dem Ende eines Intervalls zählen verspätete Aktualisierungen noch mit (Standard 2)"
+    "aggr_grace_help": "So lange nach dem Ende eines Intervalls zählen verspätete Aktualisierungen noch mit (Standard 2)",
     "Credentials": "Zugangsdaten",
     "credentialId help": "Optional: Login (1.x) oder Token (2.x/3.x) aus dem zentralen Zugangsdatenspeicher (Einstellungen → Zugangsdaten) übernehmen. Wenn ausgewählt, werden die Felder unten nicht verwendet."
 }

@@ -165,6 +165,9 @@ updates). Otherwise the point of the running interval is written every x seconds
 
 **Wait for late updates (s)**: an interval is closed this long after its end (default 2 s), so that updates
 that arrive a little late (their timestamp is in the interval) still count. Later ones are dropped and logged.
+An update that is older than the last one of the running interval counts for `min`, `max`, `first`, `sum` and
+`count`, but does not replace the newer value. A timestamp in the future (clock of the source ahead) counts from
+the time the update arrived.
 
 **Hold last value max. (s)**: without updates, the last value is held at most this long (default 300 s, 0 =
 unlimited). After that, no points are written until the next update, so a dead source leaves a gap instead of a

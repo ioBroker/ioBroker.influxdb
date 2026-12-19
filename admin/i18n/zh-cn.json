@@ -144,7 +144,7 @@
     "Hold last value max. (s)": "Hold last value max. (s)",
     "aggr_hold_help": "Without updates, the last value counts at most this long; 0 = unlimited",
     "Wait for late updates (s)": "Wait for late updates (s)",
-    "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)"
+    "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)",
     "Credentials": "凭据",
     "credentialId help": "可选：从中央凭据存储（设置 → 凭据）获取登录信息 (1.x) 或令牌 (2.x/3.x)。选择后，下面的字段将不再使用。"
 }

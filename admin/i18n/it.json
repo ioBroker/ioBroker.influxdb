@@ -144,7 +144,7 @@
     "Hold last value max. (s)": "Hold last value max. (s)",
     "aggr_hold_help": "Without updates, the last value counts at most this long; 0 = unlimited",
     "Wait for late updates (s)": "Wait for late updates (s)",
-    "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)"
+    "aggr_grace_help": "Updates that arrive up to this long after the end of an interval still count (default 2)",
     "Credentials": "Credenziali",
     "credentialId help": "Opzionale: prendere il login (1.x) o il token (2.x/3.x) dall'archivio centrale delle credenziali (Impostazioni → Credenziali). Se selezionato, i campi sottostanti non vengono utilizzati."
 }

@@ -111,13 +111,75 @@ describe('Write-side aggregation (Aggregator)', function () {
         close(p.val, (10 * 8975 + 40 * 25) / 9000);
     });
 
-    it('treats an out-of-order update within the interval as valid from the point reached', function () {
+    it('an out-of-order update within the interval does not replace the newer value', function () {
         const agg = make({});
         agg.add(T0, 10);
         agg.add(T0 + 5000, 20);
         agg.add(T0 + 4000, 30); // older than the last one
         const [p] = agg.add(T0 + 10000, 0);
-        close(p.val, (10 * 5000 + 30 * 5000) / 10000);
+        // [T0+4s, T0+5s) was already integrated with 10 (exact: 17); 20 stays the held value
+        close(p.val, (10 * 5000 + 20 * 5000) / 10000);
+        // and it is still held in the next interval
+        const [next] = agg.add(T0 + 20000, 0);
+        close(next.val, 0);
+    });
+
+    it('an out-of-order update counts for last, first, min, max, sum and count as it should', function () {
+        const values = [
+            [1000, 1],
+            [5000, 100],
+            [3000, 5], // older than 100
+            [500, -7], // older than the first one
+        ];
+        const expected = { last: 100, first: -7, min: -7, max: 100, sum: 99, count: 4 };
+        for (const [method, exp] of Object.entries(expected)) {
+            const agg = make({ method });
+            values.forEach(([t, v]) => agg.add(T0 + t, v));
+            const [p] = agg.collect(T0 + 12000);
+            assert.strictEqual(p.val, exp, method);
+        }
+        const avg = make({});
+        avg.add(T0, 0);
+        avg.add(T0 + 5000, 100);
+        avg.add(T0 + 1000, 0); // older than 100: must not end the 100
+        close(avg.collect(T0 + 12000)[0].val, 50);
+    });
+
+    it('a timestamp in the future counts from its arrival and does not block the aggregation', function () {
+        const agg = make({ interval: 1000, maxHold: 0 });
+        agg.add(T0, 10, T0);
+        // clock of the source one day ahead: without the time of arrival, 86400 intervals would be closed at once
+        const out = agg.add(T0 + 86400000, 20, T0 + 500);
+        assert.strictEqual(out.length, 0);
+        assert.strictEqual(agg.futureSamples, 1);
+        // the correct updates after it are not dropped as late
+        const got = [];
+        for (let t = T0 + 1000; t <= T0 + 5000; t += 1000) {
+            got.push(...agg.add(t, 30, t));
+        }
+        assert.strictEqual(agg.lateSamples, 0);
+        assert.deepStrictEqual(
+            got.map(p => p.ts),
+            [T0, T0 + 1000, T0 + 2000, T0 + 3000, T0 + 4000],
+        );
+        close(got[0].val, (10 * 500 + 20 * 500) / 1000);
+        // a timestamp in µs (bug of a script) does not hang the loop either
+        const t0 = Date.now();
+        agg.add((T0 + 6000) * 1000, 40, T0 + 6000);
+        assert.ok(Date.now() - t0 < 100);
+        assert.strictEqual(agg.futureSamples, 2);
+        assert.strictEqual(agg.lateSamples, 0);
+    });
+
+    it('seed() with a timestamp in the future does not open an interval in the future', function () {
+        const agg = make({ maxHold: 0 });
+        agg.seed(T0 + 3600000, 10, T0 + 2000);
+        agg.collect(T0 + 2500);
+        agg.add(T0 + 4000, 20, T0 + 4000);
+        assert.strictEqual(agg.lateSamples, 0);
+        const [p] = agg.collect(T0 + 12000);
+        assert.strictEqual(p.ts, T0);
+        close(p.val, (10 * 2000 + 20 * 6000) / 8000);
     });
 
     it('integrates W to Wh and kWh', function () {
