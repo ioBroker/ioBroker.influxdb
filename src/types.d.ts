@@ -1,6 +1,7 @@
 // The types of the `getHistory` contract and of the aggregation are shared with the history and sql
 // adapters, so they live in `@iobroker/aggregate` and are only re-exported here.
 import type { CustomTagRow, CustomTags } from './lib/customTags';
+import type { WriteAggregateMethod } from './lib/aggregator';
 
 export type {
     AggregateMethod,
@@ -109,6 +110,18 @@ export interface InfluxDbCustomConfig {
     ignoreBelowZero: boolean | 'true' | 'false';
     /** Additional tags written with every point of this datapoint, as rows of the admin table */
     customTags?: CustomTagRow[] | null;
+    /** Write-side aggregation: grid interval in seconds, 0 or empty = disabled */
+    aggregateInterval?: number | string;
+    /** Write-side aggregation: method (avg is time weighted) */
+    aggregateMethod?: string;
+    /** Write-side aggregation: write the running value every x seconds, 0 = only at the end of the interval */
+    aggregateWriteInterval?: number | string;
+    /** Write-side aggregation: hold the last value at most x seconds without update, 0 = unlimited */
+    aggregateMaxHold?: number | string;
+    /** Write-side aggregation, method integral: value * seconds / divisor (3600: W -> Wh) */
+    aggregateIntegralDivisor?: number | string;
+    /** Write-side aggregation: wait x seconds after the end of an interval for late updates (default 2) */
+    aggregateGrace?: number | string;
 }
 
 export interface InfluxDbCustomConfigTyped {
@@ -130,4 +143,14 @@ export interface InfluxDbCustomConfigTyped {
     ignoreBelowZero: boolean;
     /** Additional tags written with every point of this datapoint (validated, name -> value) */
     customTags: CustomTags;
+    /** Write-side aggregation: grid interval in seconds, 0 = disabled */
+    aggregateInterval: number;
+    aggregateMethod: WriteAggregateMethod;
+    /** seconds, 0 = only at the end of the interval */
+    aggregateWriteInterval: number;
+    /** seconds, 0 = unlimited */
+    aggregateMaxHold: number;
+    aggregateIntegralDivisor: number;
+    /** seconds */
+    aggregateGrace: number;
 }
