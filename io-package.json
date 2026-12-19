@@ -144,7 +144,7 @@
     ],
     "globalDependencies": [
       {
-        "admin": ">=7.7.2"
+        "admin": ">=7.9.0"
       }
     ],
     "supportStopInstance": 10000,
@@ -304,6 +304,7 @@
     "user": "",
     "password": "",
     "token": "",
+    "credentialId": "",
     "organization": "",
     "round": 4,
     "seriesBufferMax": 0,

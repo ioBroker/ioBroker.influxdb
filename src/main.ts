@@ -83,6 +83,32 @@ interface ResourceRegistry {
     checkUsedResource?(type: 'tcpPort', data?: Partial<TcpPortResource>): Promise<{ instance: string }[]>;
 }
 
+/** One entry of the central credential storage of admin (Settings → Credentials), only the used fields */
+interface CredentialInfo {
+    /** Object ID, e.g. `system.credentials.influx` */
+    id: string;
+    /** Display name */
+    name?: string;
+    /** The credential fields, decrypted: `login`/`password` or `key` */
+    values?: {
+        login?: string;
+        password?: string;
+        key?: string;
+    };
+}
+
+// Central credential storage of adapter-core (>= 3.4.1). It is probed at runtime like the resource registry,
+// so an older adapter-core only disables this feature.
+interface CredentialsApi {
+    getCredentials?(adapter: InstanceType<typeof Adapter>, id: string): Promise<CredentialInfo | null | undefined>;
+    subscribeCredentials?(
+        adapter: InstanceType<typeof Adapter>,
+        id: string,
+        handler: (id: string, credentials: CredentialInfo | null) => void,
+    ): Promise<() => Promise<void>>;
+}
+const { Credentials } = require('@iobroker/adapter-core') as { Credentials?: CredentialsApi };
+
 /**
  * One point as the two clients deliver it.
  *
@@ -1013,6 +1039,45 @@ export class InfluxDBAdapter extends Adapter {
         return influxDockerConfig;
     }
 
+    /**
+     * Take the login (1.x) or the token (2.x/3.x) from the central credential `config.credentialId`
+     *
+     * @param config the configuration to fill, `user`/`password` or `token` are overwritten
+     * @returns the error text, or null if the credential was taken over
+     */
+    async applyCredential(config: InfluxDBAdapterConfig): Promise<string | null> {
+        const id = config.credentialId!;
+        if (!Credentials?.getCredentials) {
+            return `The credential "${id}" cannot be read: the installed @iobroker/adapter-core has no central credential storage. Please update the adapter or enter the login in the instance settings`;
+        }
+        let info: CredentialInfo | null | undefined;
+        try {
+            info = await Credentials.getCredentials(this, id);
+        } catch (e) {
+            return `Cannot read the credential "${id}": ${formatError(e)}`;
+        }
+        // getCredentials() returns { id, name, type, values }, the fields are in `values`
+        const values = info?.values;
+        if (!values) {
+            return `The credential "${id}" was not found`;
+        }
+        if (config.dbversion === '1.x') {
+            if (!values.login) {
+                return `The credential "${id}" has no login`;
+            }
+            config.user = values.login;
+            config.password = values.password || '';
+        } else {
+            const token = values.key || values.password;
+            if (!token) {
+                return `The credential "${id}" has no key or password to use as token`;
+            }
+            config.token = token;
+        }
+        this.log.info(`Using the credential "${info?.name || id}"`);
+        return null;
+    }
+
     async testConnection(msg: ioBroker.Message): Promise<void> {
         if (!msg?.message || !isObject(msg.message.config)) {
             return this.sendTo(msg.from, msg.command, { error: 'Invalid test configuration.' }, msg.callback);
@@ -1029,6 +1094,12 @@ export class InfluxDBAdapter extends Adapter {
             config.password = decodeURIComponent(config.password || '');
         } catch {
             // keep raw
+        }
+        if (config.credentialId && !config.dockerInflux?.enabled) {
+            const error = await this.applyCredential(config);
+            if (error) {
+                return this.sendTo(msg.from, msg.command, { error }, msg.callback);
+            }
         }
 
         let timeout: NodeJS.Timeout | null = null;
@@ -1386,6 +1457,25 @@ export class InfluxDBAdapter extends Adapter {
         if (await this.updateGrafanaLink()) {
             this.log.info('The link to Grafana was updated, the instance restarts');
             return;
+        }
+
+        if (this.config.credentialId && !this.config.dockerInflux?.enabled) {
+            const id = this.config.credentialId;
+            if (Credentials?.getCredentials && Credentials.subscribeCredentials) {
+                try {
+                    await Credentials.subscribeCredentials(this, id, () => {
+                        this.log.info(`Credentials "${id}" were changed. Restarting...`);
+                        this.restart();
+                    });
+                } catch (e) {
+                    this.log.error(`Cannot subscribe to the credential "${id}": ${formatError(e)}`);
+                }
+            }
+            const error = await this.applyCredential(this.config);
+            if (error) {
+                this.log.error(`${error}. Not connecting to the database`);
+                return;
+            }
         }
 
         this.config.dbname ||= 'iobroker';

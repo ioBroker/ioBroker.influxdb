@@ -120,5 +120,7 @@
     "Plugins": "Plug-ins",
     "Server root URL": "Basis-URL van de server",
     "Wait for the database to store each value": "Wacht tot de database elke waarde heeft opgeslagen",
-    "syncWrites help": "InfluxDB 3 slaat een waarde op ongeveer een seconde nadat deze is ontvangen. Uit: afzonderlijke waarden worden in één keer bevestigd (snel), maar kunnen worden gelezen en zijn tot een seconde later houdbaar. Aan: elke afzonderlijke waarde wacht op de database (veiliger, maar langzamer wanneer Buffer Datapoints 0 is)."
+    "syncWrites help": "InfluxDB 3 slaat een waarde op ongeveer een seconde nadat deze is ontvangen. Uit: afzonderlijke waarden worden in één keer bevestigd (snel), maar kunnen worden gelezen en zijn tot een seconde later houdbaar. Aan: elke afzonderlijke waarde wacht op de database (veiliger, maar langzamer wanneer Buffer Datapoints 0 is).",
+    "Credentials": "Inloggegevens",
+    "credentialId help": "Optioneel: neem de login (1.x) of het token (2.x/3.x) uit de centrale opslag van inloggegevens (Instellingen → Inloggegevens). Indien geselecteerd, worden de velden hieronder niet gebruikt."
 }
