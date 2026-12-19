@@ -65,7 +65,7 @@ jobs:
         runs-on: ${{ matrix.os }}
         strategy:
             matrix:
-                node-version: [22.x, 24.x]
+                node-version: [22.x, 24.x, 26.x]
                 # No macOS: its jobs often waited hours for a runner. On Windows this job only installs
                 # and builds, the tests run on Linux.
                 os: [ubuntu-latest, windows-latest]
