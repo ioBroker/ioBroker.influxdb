@@ -100,9 +100,9 @@ interface CredentialInfo {
 // Central credential storage of adapter-core (>= 3.4.1). It is probed at runtime like the resource registry,
 // so an older adapter-core only disables this feature.
 interface CredentialsApi {
-    getCredentials?(adapter: ioBroker.Adapter, id: string): Promise<CredentialInfo | null | undefined>;
+    getCredentials?(adapter: InstanceType<typeof Adapter>, id: string): Promise<CredentialInfo | null | undefined>;
     subscribeCredentials?(
-        adapter: ioBroker.Adapter,
+        adapter: InstanceType<typeof Adapter>,
         id: string,
         handler: (id: string, credentials: CredentialInfo | null) => void,
     ): Promise<() => Promise<void>>;
