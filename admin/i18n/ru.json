@@ -110,7 +110,7 @@
     "log changes only": "Записывать только изменения",
     "note": "Настройки history делаются для каждого состояния отдельно в закладке \"Состояния\" и только, когда инстанция активирована",
     "only enter when e.g. a reverse proxy is used": "входить только тогда, когда используется обратный прокси-сервер или что-то подобное",
-    "path": "Дорожка",
+    "path": "Путь",
     "retention": "Время хранения в базе",
     "use 0 to not buffer at all": "Для деактвации буферизации введите 0",
     "usetags help": "Для получения дополнительной информации обратитесь к документации: https://github.com/ioBroker/ioBroker.influxdb/blob/master/README.md#Store-metadata-information-as-tags-instead-of-fields",

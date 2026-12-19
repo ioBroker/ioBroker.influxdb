@@ -110,7 +110,7 @@
     "log changes only": "Тільки записувати зміни",
     "note": "Налаштування історії необхідно робити для кожного стану окремо на вкладці «Стани» і тільки якщо адаптер активний",
     "only enter when e.g. a reverse proxy is used": "вводити лише тоді, коли використовується зворотний проксі або подібний",
-    "path": "шлях",
+    "path": "Шлях",
     "retention": "Зберігання",
     "use 0 to not buffer at all": "Використовуйте 0, щоб взагалі не буферизувати",
     "usetags help": "Для отримання додаткової інформації зверніться до документації: https://github.com/ioBroker/ioBroker.influxdb/blob/master/README.md#Store-metadata-information-as-tags-instead-of-fields",
