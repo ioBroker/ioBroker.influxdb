@@ -164,7 +164,7 @@ export default class DatabaseInfluxDB1x extends Database {
     }
 
     /** Convert a value into a point of the `influx` package: everything except time and tags is a field */
-    private static toPoint(seriesId: string, pointToSend: ValuesForInflux): IPoint {
+    static toPoint(seriesId: string, pointToSend: ValuesForInflux): IPoint {
         const fields: {
             [name: string]: any;
         } = {};
@@ -179,7 +179,8 @@ export default class DatabaseInfluxDB1x extends Database {
         });
 
         const point: IPoint = {
-            measurement: escape.measurement(seriesId),
+            // `influx` >= 5.13.1 escapes the measurement name itself while writing, so it must be passed raw
+            measurement: seriesId,
             fields,
             timestamp: new Date(pointToSend.time),
         };
