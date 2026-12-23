@@ -272,7 +272,7 @@ The data lives in the docker volumes `flux_data` and `flux_config`, so it surviv
 [Grafana](https://grafana.com/) is a charting tool that shows the data from InfluxDB as dashboards.
 
 ### Grafana in Docker
-If InfluxDB runs in Docker (see above), the adapter can start Grafana in Docker too: enable **Use self-hosted Grafana in Docker** in the instance settings (the checkbox is only shown when **Use self-hosted InfluxDB in Docker** is enabled). The connection to InfluxDB is set up automatically - nothing has to be configured in Grafana.
+If InfluxDB runs in Docker (see above), the adapter can start Grafana in Docker too: enable **Use self-hosted Grafana in Docker** in the instance settings (the checkbox is only shown when **Use self-hosted InfluxDB in Docker** is enabled). Grafana does not run without the InfluxDB container: if InfluxDB in Docker is switched off, the adapter switches Grafana off too. Its data stay in the Docker volume. The connection to InfluxDB is set up automatically - nothing has to be configured in Grafana.
 
 #### First login
 1. Open `http://<ioBroker-host>:3000` in the browser - or simply click the _Grafana_ tile on the intro page of admin (also shown as link in the instance list). The adapter adds this link when Grafana is enabled and restarts its instance once for it. The port can be changed in the panel _Grafana Docker_. Grafana listens on all interfaces by default (`0.0.0.0`); set **Start container on IP** to `127.0.0.1` if it should only be reachable from the host itself.
@@ -781,6 +781,7 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 -->
 ### **WORK IN PROGRESS**
 * (seaspotter) Fixed: measurement names with spaces or commas were escaped twice with `influx` 5.13.1, so every write was rejected with `400 Bad Request: incorrect influx line` (e.g. by VictoriaMetrics). Requires `influx` 5.13.1 or newer now
+* (GermanBluefox) Fixed: the adapter tried to start Grafana in Docker although InfluxDB in Docker was switched off. The checkbox of Grafana is hidden then, so it could not be switched off in the settings
 
 ### 5.6.0 (2026-12-19)
 * (GermanBluefox) Reports to the system health of admin 8.4: a token or password that cannot be read or is rejected, values that wait in the buffer because writing fails, a retention that could not be set, and datapoints with a type conflict

@@ -75,7 +75,7 @@ describe('Object changes while the instance starts', function () {
             }
         };
 
-        adapter.updateGrafanaLink = async () => false;
+        adapter.updateGrafanaSettings = async () => false;
         adapter.registerUsedPorts = async () => {};
         adapter.connect = async () => {};
         adapter.writeInitialValue = async () => {};
