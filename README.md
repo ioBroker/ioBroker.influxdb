@@ -781,7 +781,7 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 -->
 ### **WORK IN PROGRESS**
 * (seaspotter) Fixed: measurement names with spaces or commas were escaped twice with `influx` 5.13.1, so every write was rejected with `400 Bad Request: incorrect influx line` (e.g. by VictoriaMetrics). Requires `influx` 5.13.1 or newer now
-* (GermanBluefox) Fixed: the adapter tried to start Grafana in Docker although InfluxDB in Docker was switched off. The checkbox of Grafana is hidden then, so it could not be switched off in the settings
+* (GermanBluefox) Fixed: the adapter tried to start Grafana in Docker although InfluxDB in Docker was switched off. The checkbox of Grafana is hidden then, so it could not be switched off in the settings. Grafana is now switched off in this case, and its container is stopped if it still runs. Its data stay in the Docker volume
 
 ### 5.6.0 (2026-12-19)
 * (GermanBluefox) Reports to the system health of admin 8.4: a token or password that cannot be read or is rejected, values that wait in the buffer because writing fails, a retention that could not be set, and datapoints with a type conflict
