@@ -1554,10 +1554,10 @@ export class InfluxDBAdapter extends Adapter {
 
     async main(): Promise<void> {
         // Writing the own instance object makes js-controller restart the instance, so nothing
-        // else may be started before. It only writes when the link differs, i.e. once after
+        // else may be started before. It only writes when something differs, i.e. once after
         // grafana was switched on or off or its address was changed.
-        if (await this.updateGrafanaLink()) {
-            this.log.info('The link to Grafana was updated, the instance restarts');
+        if (await this.updateGrafanaSettings()) {
+            this.log.info('The settings of Grafana were updated, the instance restarts');
             return;
         }
 
@@ -1761,10 +1761,9 @@ export class InfluxDBAdapter extends Adapter {
 
         // The grafana service is labeled with `iobWaitForReady`, so the plugin starts *no*
         // container of this instance before this call - not even influx. It therefore has to
-        // happen whenever any of the two is switched on, not only when both are. Enabling grafana
-        // alone is a reachable state: the admin dialog hides its checkbox once influx is switched
-        // off, but the stored value stays, and its container would then never be started at all.
-        if (this.config.dockerInflux?.enabled || this.config.dockerGrafana?.enabled) {
+        // happen whenever influx is switched on, with or without grafana. Grafana alone is never
+        // started, see updateGrafanaSettings().
+        if (this.config.dockerInflux?.enabled) {
             // Inform docker plugin about grafana provisioning folder is ready
             void this.getPluginInstance('docker')
                 ?.instanceIsReady()
@@ -1847,13 +1846,25 @@ export class InfluxDBAdapter extends Adapter {
     }
 
     /**
-     * Shows the Grafana running in docker as link on the intro page and in the instance list of admin.
+     * Switches Grafana off if InfluxDB does not run in docker, and shows the Grafana running in docker as
+     * link on the intro page and in the instance list of admin.
+     *
+     * Grafana is only useful next to the InfluxDB container: its data source points to that container. The
+     * admin dialog hides the checkbox of Grafana once InfluxDB in docker is switched off, but the stored value
+     * stays. It has to be corrected in the instance object and not only in `this.config`: the docker plugin reads
+     * the object, and it only stops a container that still runs if the stored value is `false`.
+     *
      * Admin can neither hide a link depending on the configuration nor resolve a nested native attribute
      * like `dockerGrafana.port` itself, so the link is written into `common.localLinks` of the instance.
      *
      * @returns true if the instance object was changed - js-controller restarts the instance then
      */
-    async updateGrafanaLink(): Promise<boolean> {
+    async updateGrafanaSettings(): Promise<boolean> {
+        const switchOff = !!this.config.dockerGrafana?.enabled && !this.config.dockerInflux?.enabled;
+        if (switchOff) {
+            // Also if the object cannot be written: grafana must not be started in this run
+            this.config.dockerGrafana!.enabled = false;
+        }
         const instanceObj = await this.getForeignObjectAsync(`system.adapter.${this.namespace}`);
         if (!instanceObj?.common) {
             return false;
@@ -1877,8 +1888,12 @@ export class InfluxDBAdapter extends Adapter {
                 intro: true,
             };
         }
-        if (JSON.stringify(localLinks.grafana) === JSON.stringify(link)) {
+        if (!switchOff && JSON.stringify(localLinks.grafana) === JSON.stringify(link)) {
             return false;
+        }
+        if (switchOff && instanceObj.native?.dockerGrafana) {
+            this.log.info('Grafana in Docker is switched off, because InfluxDB does not run in Docker');
+            instanceObj.native.dockerGrafana.enabled = false;
         }
         if (link) {
             localLinks.grafana = link;
@@ -1893,7 +1908,7 @@ export class InfluxDBAdapter extends Adapter {
         try {
             await this.setForeignObjectAsync(instanceObj._id, instanceObj);
         } catch (e) {
-            this.log.warn(`Cannot update the link to Grafana: ${formatError(e)}`);
+            this.log.warn(`Cannot update the settings of Grafana: ${formatError(e)}`);
             return false;
         }
         return true;
