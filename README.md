@@ -779,6 +779,9 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds. The database should be on another computer: InfluxDB in Docker only has the values of its own host
+
 ### 5.6.1 (2026-12-23)
 * (seaspotter) Fixed: measurement names with spaces or commas were escaped twice with `influx` 5.13.1, so every write was rejected with `400 Bad Request: incorrect influx line` (e.g. by VictoriaMetrics). Requires `influx` 5.13.1 or newer now
 * (GermanBluefox) Fixed: the adapter tried to start Grafana in Docker although InfluxDB in Docker was switched off. The checkbox of Grafana is hidden then, so it could not be switched off in the settings. Grafana is now switched off in this case, and its container is stopped if it still runs. Its data stay in the Docker volume

@@ -188,6 +188,17 @@
       "config": "json",
       "custom": "json"
     },
+    "redundancy": {
+      "supportedModes": [
+        "cold",
+        "warm"
+      ],
+      "mode": "warm",
+      "files": [
+        "influxdata.json",
+        "influxdata_%INSTANCE%.json"
+      ]
+    },
     "connectionType": "local",
     "dataSource": "push",
     "tier": 1,

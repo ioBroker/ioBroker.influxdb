@@ -441,7 +441,11 @@ export class InfluxDBAdapter extends Adapter {
         super({
             ...options,
             name: 'influxdb',
-            ready: () => this.main(),
+            ready: async (): Promise<void> => {
+                // On the slave of a redundant pair everything is loaded, but only the master uses the database
+                await (this as { redundancy?: { whenActive?: () => Promise<void> } }).redundancy?.whenActive?.();
+                await this.main();
+            },
             message: (obj: ioBroker.Message) => this.processMessage(obj),
             stateChange: (id: string, state: ioBroker.State | null | undefined): void => {
                 this.config.dbname ||= 'iobroker';
