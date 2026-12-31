@@ -343,6 +343,20 @@ SELECT mean("value") FROM "system.adapter.admin.0.memRss" WHERE $timeFilter GROU
 
 Most of these values can be pre-defined in the instance settings and are then pre-filled or used for the datapoint.
 
+## Redundant pair of js-controller
+In a [redundant pair](https://github.com/ioBroker/ioBroker.js-controller/blob/master/doc/redundancy.md) the instance also runs on the second host. What it does there depends on the database:
+
+| Database                                             | Second host                                                     | After a takeover                                                                    |
+|------------------------------------------------------|-----------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| On every host its own one: the host is `localhost`   | Writes all values into its own database, all the time           | Nothing is missing on the new master. The other database has no values of the time its host was off, or the instance was restarted |
+| A common one on another computer                     | Keeps the changes of the last 20 minutes in memory              | Writes the values that the former master may have had only in its buffer             |
+| InfluxDB in Docker, started by this adapter          | As above. The container only runs on the master                 | Has the values of the last 20 minutes and the ones this host has written as master  |
+
+Limits:
+- With a common database the buffer should be written at least every 20 minutes (`Flush interval`, 10 minutes by default).
+- With a common database and an aggregation into intervals of 30 minutes or 1 hour, the interval in which the master fails only has the values of the last 20 minutes.
+- Values that a script writes with `storeState` only reach the master. They are missing in the own database of the other host.
+
 ## Messages for scripts and AI agents
 `sendTo('influxdb.0', 'help', {})` answers `{help, commands}`: a description of all messages and of the measurement layout for AI agents (e.g. ioBroker.pi-agent) and script authors, and the list of all commands with `write: true` for the ones that change something.
 
@@ -780,7 +794,9 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 	### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
-* (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds. The database should be on another computer: InfluxDB in Docker only has the values of its own host
+* (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds
+* (@GermanBluefox) Redundant pair with a database on every host (`localhost`): the instance on the second host writes into its own database all the time
+* (@GermanBluefox) Redundant pair with a common database: after a takeover the new master adds the values that the former one had only in its buffer
 
 ### 5.6.1 (2026-12-23)
 * (seaspotter) Fixed: measurement names with spaces or commas were escaped twice with `influx` 5.13.1, so every write was rejected with `400 Bad Request: incorrect influx line` (e.g. by VictoriaMetrics). Requires `influx` 5.13.1 or newer now
