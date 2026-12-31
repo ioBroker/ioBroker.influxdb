@@ -453,6 +453,8 @@ export class InfluxDBAdapter extends Adapter {
     #isReplayed = false;
     /** Every host of the redundant pair has a database of its own, and also the slave writes into it */
     #isOwnDatabase = false;
+    /** The database was empty at the start, null as long as it is not known */
+    #isNewDatabase: boolean | null = null;
     // Per-instance cache file (must NOT be a module global, otherwise instances collide in compact mode)
     private _cacheFile = join(dataDir, 'influxdata.json');
 
@@ -514,7 +516,7 @@ export class InfluxDBAdapter extends Adapter {
             !!pair.role &&
             pair.role !== 'single' &&
             (isInDocker ||
-                hasOwnDatabase({ host: this.config.host }) ||
+                hasOwnDatabase(this.config.host) ||
                 DATABASE_SETTINGS.some(setting => pair.isHostSpecific?.(setting)));
         if (pair?.role !== 'slave') {
             return;
@@ -576,6 +578,7 @@ export class InfluxDBAdapter extends Adapter {
                 ];
                 return times.length ? times.reduce((a, b) => Math.min(a, b)) : null;
             },
+            isNew: () => !!this.#isNewDatabase,
             getEndOfFirstIntervals: () => {
                 const now = Date.now();
                 const ends = [...this._aggregators.values()].map(aggregator => {
@@ -1278,6 +1281,7 @@ export class InfluxDBAdapter extends Adapter {
 
     async processStartValues(): Promise<void> {
         if (this.#isOwnDatabase) {
+            this.#isNewDatabase ??= !(await this.readMeasurements()).length;
             // only the first call does something
             getPair(this)?.syncRecords?.(this.#createRecordStore());
         }

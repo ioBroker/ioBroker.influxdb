@@ -53,6 +53,9 @@ let database;
 let isAvailable;
 
 class FakeDatabase {
+    async query(query) {
+        return query === 'SHOW MEASUREMENTS' ? Object.keys(database).map(name => ({ name })) : [];
+    }
     getHostsAvailable() {
         return 1;
     }

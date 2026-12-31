@@ -42,6 +42,8 @@ export interface RecordStore {
     getStoredUntil(): number;
     /** From when on this host has all values after its start */
     getCompleteFrom?(): number;
+    /** Whether the database was empty at the start, so everything is missing */
+    isNew?(): boolean;
     /** Called before the first values of a state are written */
     beforeFill?(series: RecordedSeries, start: number, end: number): Promise<void>;
     /** Do a change of the other host */
@@ -147,10 +149,8 @@ const OWN_HOST = /^(localhost|127(\.\d{1,3}){3}|::1|\[::1])$/i;
  * Whether the database is on the same host as the adapter, and runs there on the slave of a redundant pair too. Then
  * every host has its own one, and the instance on the slave writes into it all the time
  *
- * @param config settings of the database
- * @param config.host address of the server
- * @param config.isInDocker whether the instance starts the database itself. It only does it on the master
+ * @param host address of the server
  */
-export function hasOwnDatabase({ host, isInDocker }: { host?: string; isInDocker?: boolean }): boolean {
-    return !isInDocker && !!host && OWN_HOST.test(host.trim());
+export function hasOwnDatabase(host: string | undefined): boolean {
+    return !!host && OWN_HOST.test(host.trim());
 }

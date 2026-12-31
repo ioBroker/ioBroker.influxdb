@@ -40,6 +40,8 @@ export interface RecordStoreHost {
     write: (id: string, points: StoredPoint[]) => Promise<void>;
     /** Time of the oldest point that is not in the database yet, null if there is none */
     getOldestPending: () => number | null;
+    /** Whether the database was empty at the start of the instance */
+    isNew: () => boolean;
     /** End of the intervals of the aggregation in which this instance was started, null if there are none */
     getEndOfFirstIntervals: () => number | null;
     /** Do what a message says that the other instance has got */
@@ -147,6 +149,11 @@ export class InfluxRecordStore implements RecordStore {
     /** The aggregation writes the intervals in which this instance was started, but only knows a part of them */
     getCompleteFrom(): number {
         return this.#host.getEndOfFirstIntervals() ?? Date.now();
+    }
+
+    /** A new database gets everything from the other host, also on the master */
+    isNew(): boolean {
+        return this.#host.isNew();
     }
 
     /**

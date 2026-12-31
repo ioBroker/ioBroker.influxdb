@@ -116,7 +116,8 @@ for (const usetags of [false, true]) {
 
         afterEach(async () => {
             for (const adapter of started) {
-                await adapter._client?.dropDatabase(adapter.config.dbname);
+                // two of them can have the same one
+                await adapter._client?.dropDatabase(adapter.config.dbname).catch(() => {});
                 await stop(adapter);
             }
         });
@@ -202,6 +203,7 @@ for (const usetags of [false, true]) {
         it('gives the other host everything, also what is in the buffer', async function () {
             const a = await start('a', { seriesBufferMax: 6 });
             const b = await start('b');
+            assert.ok(b.store.isNew());
             const states = [1, 2.5, 3, 4, 5, 6, 7, 8].map((val, i) => change(now - MINUTE + i * 1_000, val));
             states[2].ack = false;
             states[3].q = 0x42;
@@ -229,6 +231,7 @@ for (const usetags of [false, true]) {
             await sync(a, b);
             assert.strictEqual((await read(b, ids[0])).length, states.length);
             noErrors(a, b);
+            assert.ok(!(await start('b')).store.isNew());
         });
 
         it('fills the time a host was off', async function () {
