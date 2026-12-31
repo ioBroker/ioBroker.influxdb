@@ -27,7 +27,9 @@ class FakeAdapter {
     }
     on() {}
     setState() {}
-    sendTo() {}
+    sendTo(...args) {
+        this.sent?.push(args);
+    }
     subscribeForeignStates() {}
     unsubscribeForeignStates() {}
     async subscribeForeignObjectsAsync() {}
@@ -144,8 +146,12 @@ describe('Test redundancy', function () {
      * @param options.config settings of the instance
      * @param options.role role of the host
      * @param options.state the current state
+     * @param options.hostSpecific settings that are different on both hosts
      */
-    async function start(remembered, { settings = {}, config = {}, role = 'slave', state } = {}) {
+    async function start(
+        remembered,
+        { settings = {}, config = {}, role = 'slave', state, hostSpecific = [] } = {},
+    ) {
         adapter = createAdapter({});
         adapter.config = {
             changesMinDelta: 0,
@@ -162,6 +168,7 @@ describe('Test redundancy', function () {
         adapter.custom = { [ID]: settings };
         adapter.states = { [ID]: state ?? remembered?.states.at(-1) ?? change(now - 30 * MINUTE, 100) };
         adapter.steps = [];
+        adapter.changes = [];
         const step = name => () => void adapter.steps.push(name);
         if (role) {
             adapter.redundancy = {
@@ -173,6 +180,10 @@ describe('Test redundancy', function () {
                     step('whenActive')();
                     adapter.redundancy.role = 'master';
                 },
+                startContainers: async () => step('startContainers')(),
+                isHostSpecific: setting => hostSpecific.includes(setting),
+                syncRecords: store => (adapter.store ||= store),
+                changeRecords: item => adapter.changes.push(item),
                 takeChanges: () => (remembered ? { [ID]: structuredClone(remembered) } : {}),
             };
         }
@@ -199,11 +210,54 @@ describe('Test redundancy', function () {
     });
 
     it('the slave waits if there is only one', async function () {
-        for (const config of [{}, { host: 'localhost', dockerInflux: { enabled: true } }]) {
-            await start(null, { config: { ...config, dbversion: '1.x' } }).catch(() => undefined);
+        for (const config of [{}, { host: '192.168.1.10' }]) {
+            await start(null, { config });
             assert.deepStrictEqual(adapter.steps, ['rememberChanges', 'whenActive']);
+            assert.ok(!adapter.store);
             await stop();
         }
+    });
+
+    it('knows that every host has its own database', async function () {
+        await start(null, { hostSpecific: ['host'] });
+        assert.deepStrictEqual(adapter.steps, ['receiveCommands']);
+        assert.ok(adapter.store);
+        await stop();
+        // the login alone does not say anything about the database
+        await start(null, { hostSpecific: ['user', 'password'] });
+        assert.deepStrictEqual(adapter.steps, ['rememberChanges', 'whenActive']);
+        await stop();
+        await start(null, { role: 'master', config: { host: 'localhost' } });
+        assert.ok(adapter.store);
+        await stop();
+        // the container has to run on the slave too
+        await start(null, { config: { host: 'localhost', dockerInflux: { enabled: true } } }).catch(() => undefined);
+        assert.deepStrictEqual(adapter.steps, ['receiveCommands', 'startContainers']);
+    });
+
+    it('tells the other host what a message changes', async function () {
+        await start(null, { role: 'master', config: { host: 'localhost', seriesBufferMax: 0 } });
+        const answers = [];
+        adapter.sent = answers;
+        const message = { id: ID, state: { ts: now, val: 5, ack: true } };
+        await adapter.options.message({ command: 'storeState', message, from: 'script', callback: 1 });
+        await adapter.options.message({ command: 'getEnabledDPs', message: {}, from: 'script', callback: 1 });
+        assert.deepStrictEqual(adapter.changes, [{ command: 'storeState', message }]);
+        assert.strictEqual(answers.length, 2);
+        // what the other host was told is not sent back, and nobody waits for an answer
+        await adapter.store.applyChange({ command: 'storeState', message: { ...message, id: 'other.0.x' } });
+        assert.strictEqual(adapter.changes.length, 1);
+        assert.strictEqual(answers.length, 2);
+        assert.deepStrictEqual([...database['other.0.x']], [[now, 5]]);
+    });
+
+    it('knows until when everything is stored', async function () {
+        await start(null, { config: { host: 'localhost' } });
+        assert.ok(adapter.store.getStoredUntil() >= now);
+        [3, 1, 2].forEach(i => adapter.options.stateChange(ID, change(now - i * SECOND, i)));
+        await wait();
+        assert.strictEqual(adapter.store.getStoredUntil(), now - 3 * SECOND - 1);
+        assert.ok(adapter.store.getCompleteFrom() <= Date.now());
     });
 
     it('a host without a pair works as before', async function () {
@@ -317,6 +371,16 @@ describe('Test redundancy', function () {
             const written = read();
             assert.ok(written.length >= 6, String(written.length));
             assert.ok(written.every(([ts, val]) => ts >= now - 80 * SECOND && val === 7));
+        });
+
+        it('knows when the first interval of its own is over', async function () {
+            await start(null, { settings, config: { host: 'localhost', seriesBufferMax: 0 } });
+            assert.ok(adapter.store.getCompleteFrom() > grid(Date.now()) + 10_000);
+            assert.ok(adapter.store.getCompleteFrom() < Date.now() + 20_000);
+            const begin = grid(Date.now());
+            adapter.options.stateChange(ID, change(Date.now(), 1));
+            await wait();
+            assert.ok(Math.abs(adapter.store.getStoredUntil() - begin + 1) <= 10_000);
         });
 
         it('does not write an interval it only knows a part of', async function () {

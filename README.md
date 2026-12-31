@@ -346,16 +346,22 @@ Most of these values can be pre-defined in the instance settings and are then pr
 ## Redundant pair of js-controller
 In a [redundant pair](https://github.com/ioBroker/ioBroker.js-controller/blob/master/doc/redundancy.md) the instance also runs on the second host. What it does there depends on the database:
 
-| Database                                             | Second host                                                     | After a takeover                                                                    |
-|------------------------------------------------------|-----------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| On every host its own one: the host is `localhost`   | Writes all values into its own database, all the time           | Nothing is missing on the new master. The other database has no values of the time its host was off, or the instance was restarted |
-| A common one on another computer                     | Keeps the changes of the last 20 minutes in memory              | Writes the values that the former master may have had only in its buffer             |
-| InfluxDB in Docker, started by this adapter          | As above. The container only runs on the master                 | Has the values of the last 20 minutes and the ones this host has written as master  |
+| Database                              | Second host                                           | After a takeover                                                        |
+|---------------------------------------|-------------------------------------------------------|-------------------------------------------------------------------------|
+| Every host has its own one, see below | Writes all values into its own database, all the time | Nothing is missing                                                      |
+| A common one, e.g. on a NAS           | Keeps the changes of the last 20 minutes in memory    | Writes the values that the former master may have had only in its buffer |
+
+Every host has its own database
+- with InfluxDB in Docker that is started by this adapter. The containers run on both hosts then
+- if the host is `localhost` or `127.0.0.1`
+- if host, port, path, database name or organization are different on both hosts. Admin has a field for each host in the settings of the instance for the redundancy
+
+js-controller keeps these databases the same: if a host was off, the instance gets the values of this time from the other host as soon as both are there. The first time it gets everything. `storeState`, `update`, `delete`, `deleteRange`, `deleteAll`, `destroy` and the cleanup of the data browser change both databases. Points of other programs only reach the database they are written into, except in a time that js-controller copies.
 
 Limits:
 - With a common database the buffer should be written at least every 20 minutes (`Flush interval`, 10 minutes by default).
 - With a common database and an aggregation into intervals of 30 minutes or 1 hour, the interval in which the master fails only has the values of the last 20 minutes.
-- Values that a script writes with `storeState` only reach the master. They are missing in the own database of the other host.
+- Between the databases of both hosts value, time, `ack`, `q` and `from` of a point are copied, and the tags of the settings of the datapoint. Other fields and tags are not.
 
 ## Messages for scripts and AI agents
 `sendTo('influxdb.0', 'help', {})` answers `{help, commands}`: a description of all messages and of the measurement layout for AI agents (e.g. ioBroker.pi-agent) and script authors, and the list of all commands with `write: true` for the ones that change something.
@@ -795,7 +801,7 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 -->
 ### **WORK IN PROGRESS**
 * (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds
-* (@GermanBluefox) Redundant pair with a database on every host (`localhost`): the instance on the second host writes into its own database all the time
+* (@GermanBluefox) Redundant pair with a database on every host (InfluxDB in Docker, `localhost`, or another address for each host): the instance on the second host writes into its own database all the time, and both databases are kept the same
 * (@GermanBluefox) Redundant pair with a common database: after a takeover the new master adds the values that the former one had only in its buffer
 
 ### 5.6.1 (2026-12-23)
