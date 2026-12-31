@@ -148,10 +148,7 @@ describe('Test redundancy', function () {
      * @param options.state the current state
      * @param options.hostSpecific settings that are different on both hosts
      */
-    async function start(
-        remembered,
-        { settings = {}, config = {}, role = 'slave', state, hostSpecific = [] } = {},
-    ) {
+    async function start(remembered, { settings = {}, config = {}, role = 'slave', state, hostSpecific = [] } = {}) {
         adapter = createAdapter({});
         adapter.config = {
             changesMinDelta: 0,

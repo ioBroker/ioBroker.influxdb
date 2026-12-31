@@ -167,7 +167,7 @@ for (const usetags of [false, true]) {
         async function sync(from, to, { start: first = 0, end = Date.now(), limit = 3 } = {}) {
             let parts = 0;
             for (const series of json(await from.store.getSeries())) {
-                for (let next = first; ; ) {
+                for (let next = first; ;) {
                     const values = json(await from.store.read(series.id, next, end, limit));
                     parts++;
                     if (values.length) {
