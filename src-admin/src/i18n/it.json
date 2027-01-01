@@ -49,6 +49,7 @@
     "influxdb_no_datapoints": "Ancora nessuno stato con valori salvati",
     "influxdb_no_size": "InfluxDB non fornisce una dimensione per stato, quindi viene mostrato il numero di serie (InfluxDB 3 non fornisce nemmeno le serie). Il numero di serie determina la memoria necessaria all'indice, e i tag personalizzati sono il modo più comune per aumentarlo involontariamente.",
     "influxdb_page": "%s - %s di %s",
+    "influxdb_invalid_number": "Questo non è un numero",
     "influxdb_quality": "Qualità",
     "influxdb_range_all": "Tutti i valori",
     "influxdb_range_end": "A",

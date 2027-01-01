@@ -49,6 +49,7 @@
     "influxdb_no_datapoints": "Brak jeszcze stanów z zapisanymi wartościami",
     "influxdb_no_size": "InfluxDB nie podaje rozmiaru dla poszczególnych stanów, dlatego zamiast niego wyświetlana jest liczba serii (InfluxDB 3 nie podaje również serii). Liczba serii określa pamięć potrzebną dla indeksu, a niestandardowe tagi to najczęstszy sposób jej niezamierzonego zwiększenia.",
     "influxdb_page": "%s - %s z %s",
+    "influxdb_invalid_number": "To nie jest liczba",
     "influxdb_quality": "Jakość",
     "influxdb_range_all": "Wszystkie wartości",
     "influxdb_range_end": "Do",

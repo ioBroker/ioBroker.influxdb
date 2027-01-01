@@ -49,6 +49,7 @@
     "influxdb_no_datapoints": "Noch keine Zustände mit gespeicherten Werten",
     "influxdb_no_size": "InfluxDB meldet keine Größe pro Zustand, daher wird stattdessen die Anzahl der Serien angezeigt (InfluxDB 3 meldet auch keine Serien). Die Anzahl der Serien bestimmt den Speicherbedarf des Index, und benutzerdefinierte Tags erhöhen sie am häufigsten unbeabsichtigt.",
     "influxdb_page": "%s - %s von %s",
+    "influxdb_invalid_number": "Das ist keine Zahl",
     "influxdb_quality": "Qualität",
     "influxdb_range_all": "Alle Werte",
     "influxdb_range_end": "Bis",

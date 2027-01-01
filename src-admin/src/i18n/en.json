@@ -49,6 +49,7 @@
     "influxdb_no_datapoints": "No states with stored values yet",
     "influxdb_no_size": "InfluxDB reports no size per state, so the number of series is shown instead (InfluxDB 3 reports no series either). The number of series determines the memory the index needs, and custom tags are the usual way to increase it unintentionally.",
     "influxdb_page": "%s - %s of %s",
+    "influxdb_invalid_number": "This is not a number",
     "influxdb_quality": "Quality",
     "influxdb_range_all": "All values",
     "influxdb_range_end": "To",

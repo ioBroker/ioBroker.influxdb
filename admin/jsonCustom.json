@@ -11,7 +11,11 @@
       "defaultFunc": "customObj && customObj.common && customObj.common.type === 'number' ? instanceObj.native.debounceTime : 0",
       "label": "De-bounce time",
       "help": "De-bounce interval(ms)",
-      "disabled": "!!data.aggregateInterval"
+      "disabled": "!!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "blockTime": {
       "type": "number",
@@ -21,7 +25,11 @@
       "label": "Block time",
       "defaultFunc": "(data.debounce || data.debounce === '0' || data.debounce === 0) ? parseInt(data.debounce, 10) : instanceObj.native.blockTime",
       "help": "blockTime",
-      "disabled": "!!data.aggregateInterval"
+      "disabled": "!!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "changesOnly": {
       "newLine": true,
@@ -29,7 +37,11 @@
       "label": "log changes only",
       "defaultFunc": "customObj && customObj.common && customObj.common.type === 'number'",
       "sm": 6,
-      "disabled": "!!data.aggregateInterval"
+      "disabled": "!!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "changesRelogInterval": {
       "newLine": true,
@@ -40,7 +52,11 @@
       "help": "0 = disabled",
       "defaultFunc": "instanceObj.native.changesRelogInterval",
       "sm": 6,
-      "disabled": "!data.changesOnly || !!data.aggregateInterval"
+      "disabled": "!data.changesOnly || !!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "changesMinDelta": {
       "type": "number",
@@ -50,7 +66,11 @@
       "default": 0,
       "sm": 6,
       "help": "0 = disable delta check",
-      "disabled": "!data.changesOnly || !!data.aggregateInterval"
+      "disabled": "!data.changesOnly || !!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "ignoreBelowNumber": {
       "newLine": true,
@@ -61,7 +81,11 @@
       "validator": "((data.ignoreBelowNumber || '').toString().length === 0) || isFinite(data.ignoreBelowNumber)",
       "validatorErrorText": "Enter a number or leave the field empty",
       "validatorNoSaveOnError": true,
-      "sm": 6
+      "sm": 6,
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "ignoreAboveNumber": {
       "type": "text",
@@ -70,13 +94,21 @@
       "validator": "((data.ignoreAboveNumber || '').toString().length === 0) || isFinite(data.ignoreAboveNumber)",
       "validatorErrorText": "Enter a number or leave the field empty",
       "validatorNoSaveOnError": true,
-      "sm": 6
+      "sm": 6,
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "ignoreZero": {
       "newLine": true,
       "type": "checkbox",
       "label": "ignore zero or null values",
-      "sm": 6
+      "sm": 6,
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "disableSkippedValueLogging": {
       "newLine": true,
@@ -84,7 +116,11 @@
       "type": "checkbox",
       "sm": 12,
       "defaultFunc": "instanceObj.native.disableSkippedValueLogging || false",
-      "disabled": "!!data.aggregateInterval"
+      "disabled": "!!data.aggregateInterval",
+      "xs": 12,
+      "md": 12,
+      "lg": 12,
+      "xl": 12
     },
     "storageType": {
       "newLine": true,
@@ -109,14 +145,23 @@
         }
       ],
       "default": "",
-      "sm": 6
+      "sm": 6,
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "_aggregationHeader": {
       "newLine": true,
       "type": "header",
       "size": 5,
       "text": "Aggregation into time grid",
-      "hidden": "!customObj || !customObj.common || ['object', 'array', 'json', 'file'].includes(customObj.common.type)"
+      "hidden": "!customObj || !customObj.common || ['object', 'array', 'json', 'file'].includes(customObj.common.type)",
+      "sm": 12,
+      "xs": 12,
+      "md": 12,
+      "lg": 12,
+      "xl": 12
     },
     "aggregateInterval": {
       "newLine": true,
@@ -187,7 +232,11 @@
           "label": "60 min"
         }
       ],
-      "hidden": "!customObj || !customObj.common || ['object', 'array', 'json', 'file'].includes(customObj.common.type)"
+      "hidden": "!customObj || !customObj.common || ['object', 'array', 'json', 'file'].includes(customObj.common.type)",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "aggregateMethod": {
       "type": "select",
@@ -228,7 +277,11 @@
           "value": "integral",
           "label": "Integral (e.g. W to Wh)"
         }
-      ]
+      ],
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "aggregateIntegralDivisor": {
       "newLine": true,
@@ -254,7 +307,11 @@
           "value": 3600000,
           "label": "value x hours / 1000 (W to kWh)"
         }
-      ]
+      ],
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "aggregateWriteInterval": {
       "newLine": true,
@@ -265,7 +322,11 @@
       "min": 0,
       "max": 3599,
       "default": 0,
-      "hidden": "!data.aggregateInterval"
+      "hidden": "!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "aggregateMaxHold": {
       "type": "number",
@@ -275,7 +336,11 @@
       "min": 0,
       "max": 86400,
       "default": 300,
-      "hidden": "!data.aggregateInterval"
+      "hidden": "!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "aggregateGrace": {
       "type": "number",
@@ -285,7 +350,11 @@
       "min": 0,
       "max": 60,
       "default": 2,
-      "hidden": "!data.aggregateInterval"
+      "hidden": "!data.aggregateInterval",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "aliasId": {
       "newLine": true,
@@ -294,7 +363,11 @@
       "maxLength": 255,
       "default": "",
       "sm": 12,
-      "help": "Alias Info"
+      "help": "Alias Info",
+      "xs": 12,
+      "md": 12,
+      "lg": 12,
+      "xl": 12
     },
     "customTags": {
       "newLine": true,
@@ -303,7 +376,9 @@
       "help": "custom-tags help",
       "sm": 12,
       "default": [],
-      "uniqueColumns": ["name"],
+      "uniqueColumns": [
+        "name"
+      ],
       "items": [
         {
           "type": "text",
@@ -331,7 +406,11 @@
           "validatorErrorText": "Tag value required",
           "validatorNoSaveOnError": true
         }
-      ]
+      ],
+      "xs": 12,
+      "md": 12,
+      "lg": 12,
+      "xl": 12
     },
     "round": {
       "newLine": true,
@@ -341,14 +420,22 @@
       "validator": "((data.round || '').toString().length === 0) || isFinite(data.round)",
       "validatorErrorText": "Enter a number or leave the field empty",
       "validatorNoSaveOnError": true,
-      "hidden": "!customObj || !customObj.common || customObj.common.type !== 'number' || (data.storageType && data.storageType !== 'Number')"
+      "hidden": "!customObj || !customObj.common || customObj.common.type !== 'number' || (data.storageType && data.storageType !== 'Number')",
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "enableDebugLogs": {
       "newLine": true,
       "label": "Enable enhanced debug logs for the datapoint",
       "type": "checkbox",
       "sm": 12,
-      "defaultFunc": "instanceObj.native.enableDebugLogs || false"
+      "defaultFunc": "instanceObj.native.enableDebugLogs || false",
+      "xs": 12,
+      "md": 12,
+      "lg": 12,
+      "xl": 12
     },
     "debounce": {
       "type": "number",
@@ -358,13 +445,21 @@
       "max": 86400000,
       "defaultFunc": "customObj && customObj.common && customObj.common.type === 'number' ? instanceObj.native.debounce : 0",
       "hidden": "true",
-      "sm": 6
+      "sm": 6,
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     },
     "ignoreBelowZero": {
       "type": "checkbox",
       "label": "ignore values below zero",
       "hidden": "true",
-      "sm": 6
+      "sm": 6,
+      "xs": 12,
+      "md": 6,
+      "lg": 6,
+      "xl": 6
     }
   }
 }

@@ -187,17 +187,8 @@
                     "lg": 4,
                     "xl": 4
                 },
-                "round": {
-                    "newLine": true,
-                    "type": "number",
-                    "label": "Round real to",
-                    "sm": 12,
-                    "md": 4,
-                    "xs": 12,
-                    "lg": 4,
-                    "xl": 4
-                },
                 "relogLastValueOnStart": {
+                    "newLine": true,
                     "type": "checkbox",
                     "label": "Log the last value again on startup",
                     "sm": 12,
