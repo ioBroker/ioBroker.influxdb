@@ -614,7 +614,7 @@ sendTo('influxdb.0', 'update', [
 ], result => console.log('deleted'));
 ```
 
-`ts` is mandatory. At least one other flag must be included in a state object.
+`ts` is mandatory. At least one other flag must be included in a state object. A new `val` gets the type of the stored value. If this is not possible, the adapter answers with an error and changes nothing.
 
 ## Flush Buffers
 If you want to flush the buffers for one or all data points to the Database, you can use the build in system function `flushBuffer`:
@@ -800,6 +800,17 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 * (@GermanBluefox) Redundant pair with a database on every host (InfluxDB in Docker, `localhost`, or another address for each host): the instance on the second host writes into its own database all the time, and both databases are kept the same
 * (@GermanBluefox) Redundant pair with a common database: after a takeover the new master adds the values that the former one had only in its buffer
 * (@Apollon77) Revised all texts and the translations
+* (@GermanBluefox) Fixed: `getHistory` of InfluxDB 2.x returned not more than 500 values for the aggregates `none` and `onchange` if only `limit` was given (#391)
+* (@GermanBluefox) Fixed: if `q`, `ack` and `from` are stored as tags, `getHistory` returned `ack` and `q` as text, so `ack` counted always as true (#340)
+* (@GermanBluefox) Fixed: `update` deleted the old value although the new one could not be stored. The new value now gets the type of the stored one, and it is refused before anything is deleted if this is not possible (#333)
+* (@GermanBluefox) Fixed: 0, null and values outside of the limits were logged on the start and by the timed relog although they have to be ignored (#423)
+* (@GermanBluefox) Fixed: with more than 24 days for "Record the same value again after" the value was logged without a pause after the start (#324)
+* (@GermanBluefox) Fixed: the retention could not be set in InfluxDB Cloud (#313)
+* (@GermanBluefox) Fixed: the detected data type was not saved for datapoints with an alias ID
+* (@GermanBluefox) Fixed: the data browser stored 0 if the entered text was not a number. Such a text cannot be saved now
+* (@GermanBluefox) The setting "Round real to" is only in the default settings now, it was in two tabs (#318)
+* (@GermanBluefox) Adapter requires node.js >= 22.22.2 now
+* (@GermanBluefox) Updated packages (`@iobroker/adapter-core` 4.0)
 
 ### 5.6.1 (2026-12-23)
 * (seaspotter) Fixed: measurement names with spaces or commas were escaped twice with `influx` 5.13.1, so every write was rejected with `400 Bad Request: incorrect influx line` (e.g. by VictoriaMetrics). Requires `influx` 5.13.1 or newer now

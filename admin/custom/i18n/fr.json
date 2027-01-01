@@ -49,6 +49,7 @@
     "influxdb_no_datapoints": "Aucun état avec des valeurs stockées pour l'instant",
     "influxdb_no_size": "InfluxDB n'indique aucune taille par état, le nombre de séries est donc affiché à la place (InfluxDB 3 n'indique pas non plus de séries). Le nombre de séries détermine la mémoire nécessaire à l'index, et les tags personnalisés sont la cause habituelle d'une augmentation involontaire.",
     "influxdb_page": "%s - %s sur %s",
+    "influxdb_invalid_number": "Ce n'est pas un nombre",
     "influxdb_quality": "Qualité",
     "influxdb_range_all": "Toutes les valeurs",
     "influxdb_range_end": "À",

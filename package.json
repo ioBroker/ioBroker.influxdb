@@ -14,32 +14,32 @@
     "url": "https://github.com/ioBroker/ioBroker.influxdb"
   },
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=22.22.2"
   },
   "keywords": [
     "ioBroker",
     "log data",
     "home automation"
   ],
-  "optionalDependencies": {},
   "dependencies": {
     "@influxdata/influxdb-client": "^1.35.0",
     "@influxdata/influxdb-client-apis": "^1.35.0",
-    "@iobroker/adapter-core": "^3.4.3",
+    "@iobroker/adapter-core": "^4.0.0",
     "@iobroker/aggregate": "^1.1.0",
-    "@iobroker/plugin-docker": "^1.5.0",
-    "influx": "^5.13.1"
+    "@iobroker/plugin-docker": "^1.5.1",
+    "influx": "^5.13.4"
   },
   "devDependencies": {
     "@alcalzone/release-script": "^5.2.1",
     "@alcalzone/release-script-plugin-iobroker": "^5.2.0",
     "@alcalzone/release-script-plugin-license": "^5.2.2",
-    "@iobroker/adapter-dev": "^1.5.0",
-    "@iobroker/build-tools": "^3.0.3",
+    "@iobroker/adapter-dev": "^2.0.0",
+    "@iobroker/build-tools": "^4.0.0",
     "@iobroker/eslint-config": "^2.3.4",
-    "@iobroker/testing": "^6.3.4",
+    "@iobroker/testing": "^6.3.6",
+    "@iobroker/types": "^8.0.5",
     "@types/node": "^22.20.8",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.18",
     "typescript": "~6.0.3"
   },
   "overrides": {

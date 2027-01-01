@@ -49,6 +49,7 @@
     "influxdb_no_datapoints": "还没有已存储值的状态",
     "influxdb_no_size": "InfluxDB 不报告每个状态的大小，因此改为显示序列数（InfluxDB 3 也不报告序列）。序列数决定索引所需的内存，而自定义标签是最常见的意外增加序列数的原因。",
     "influxdb_page": "%s - %s，共 %s",
+    "influxdb_invalid_number": "这不是数字",
     "influxdb_quality": "质量",
     "influxdb_range_all": "所有值",
     "influxdb_range_end": "至",

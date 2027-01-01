@@ -49,6 +49,7 @@
     "influxdb_no_datapoints": "Nog geen toestanden met opgeslagen waarden",
     "influxdb_no_size": "InfluxDB meldt geen grootte per toestand, daarom wordt in plaats daarvan het aantal series getoond (InfluxDB 3 meldt ook geen series). Het aantal series bepaalt het geheugen dat de index nodig heeft, en aangepaste tags verhogen het meestal onbedoeld.",
     "influxdb_page": "%s - %s van %s",
+    "influxdb_invalid_number": "Dit is geen getal",
     "influxdb_quality": "Kwaliteit",
     "influxdb_range_all": "Alle waarden",
     "influxdb_range_end": "Tot",

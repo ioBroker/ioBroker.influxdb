@@ -471,14 +471,9 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
             this.setState({ errorText: 'Invalid timestamp' });
             return;
         }
-        const val = this.parseValue(dialog.val);
-        if (typeof val === 'number' && !isFinite(val)) {
-            this.setState({ errorText: `${I18n.t('influxdb_invalid_number')}: ${dialog.val}` });
-            return;
-        }
         const state = {
             ts,
-            val,
+            val: this.parseValue(dialog.val),
             ack: dialog.ack,
             q: parseInt(dialog.q, 10) || 0,
         };
@@ -1123,6 +1118,8 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
         if (!dialog) {
             return null;
         }
+        const val = this.parseValue(dialog.val);
+        const isInvalid = typeof val === 'number' && !isFinite(val);
 
         return (
             <Dialog
@@ -1147,6 +1144,8 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
                             label={I18n.t('influxdb_value')}
                             value={dialog.val}
                             autoFocus
+                            error={isInvalid}
+                            helperText={isInvalid ? I18n.t('influxdb_invalid_number') : undefined}
                             onChange={e => this.setState({ entryDialog: { ...dialog, val: e.target.value } })}
                         />
                     )}
@@ -1168,6 +1167,7 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
                     <Button
                         variant="contained"
                         color="primary"
+                        disabled={isInvalid}
                         onClick={() => void this.saveEntry()}
                     >
                         {I18n.t('influxdb_save')}

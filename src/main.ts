@@ -2774,7 +2774,8 @@ datasources:
      * @param id the ID the datapoint is logged as (alias ID if set)
      * @param state the value
      */
-    isIgnored(id: string, { val, ts }: Pick<ioBroker.State, 'val' | 'ts'>): boolean {
+    isIgnored(id: string, state: ioBroker.State): boolean {
+        const { val, ts } = state;
         const { ignoreZero, ignoreBelowNumber, ignoreAboveNumber, enableDebugLogs } = this._influxDPs[id];
         let reason = '';
         if (ignoreZero && (val === undefined || val === null || val === 0)) {
