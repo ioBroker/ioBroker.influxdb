@@ -35,7 +35,7 @@
                 "dbversion": {
                     "newLine": true,
                     "type": "select",
-                    "label": "DB-Version",
+                    "label": "DB version",
                     "noTranslation": true,
                     "default": "1.x",
                     "options": [
@@ -259,7 +259,7 @@
                     },
                     "confirm": {
                         "text": "Are you sure? All data will be dropped.",
-                        "title": "Please confirm",
+                        "title": "Please confirm!",
                         "ok": "Delete",
                         "cancel": "Cancel"
                     },
