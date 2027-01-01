@@ -171,6 +171,25 @@ export class Aggregator {
     }
 
     /**
+     * Start with an interval in the past, e.g. to calculate the last intervals once more from the updates that
+     * another host has remembered.
+     *
+     * @param start time in the first interval. Without a held value it starts with the first update
+     * @param held the value that was valid then, null if it is not known
+     * @param held.ts since when
+     * @param held.val the value
+     */
+    startAt(start: number, held: { ts: number; val: number } | null): void {
+        this.bucket = null;
+        this.lastVal = held?.val ?? null;
+        this.lastTs = held?.ts ?? null;
+        this.holdLimit = null;
+        if (this.holdEnd() > this.gridStart(start)) {
+            this.openBucket(this.gridStart(start));
+        }
+    }
+
+    /**
      * A timestamp in the future (the clock of the source is ahead, or a script sets it in µs) would close every
      * interval up to it at once with the held value, and every correct update after it would be dropped as late
      * until that time is reached. Such a value is known from its arrival on, so it counts from then.

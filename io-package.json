@@ -188,6 +188,29 @@
       "config": "json",
       "custom": "json"
     },
+    "redundancy": {
+      "supportedModes": [
+        "cold",
+        "warm"
+      ],
+      "mode": "warm",
+      "hostSpecific": [
+        "protocol",
+        "host",
+        "port",
+        "path",
+        "dbname",
+        "organization",
+        "credentialId",
+        "user",
+        "password",
+        "token"
+      ],
+      "files": [
+        "influxdata.json",
+        "influxdata_%INSTANCE%.json"
+      ]
+    },
     "connectionType": "local",
     "dataSource": "push",
     "tier": 1,

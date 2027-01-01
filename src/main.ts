@@ -1,4 +1,4 @@
-import { statSync, readFileSync, writeFileSync, unlinkSync, existsSync, mkdirSync } from 'node:fs';
+import { statSync, readFileSync, writeFileSync, unlinkSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { Adapter, type AdapterOptions, getAbsoluteDefaultDataDir } from '@iobroker/adapter-core'; // Get common adapter utils
 import { sendResponse, sortByTs, parseIntervalBorders } from '@iobroker/aggregate';
@@ -35,6 +35,8 @@ import {
 } from './lib/aggregator';
 import { deleteRangeProblem, parseDeleteRequests, toTimestamp, type DeleteRange } from './lib/deleteRequests';
 import { COMMANDS, HELP } from './lib/help';
+import { InfluxRecordStore, getChange, type StoredPoint } from './lib/recordStore';
+import { getPair, hasOwnDatabase, planReplay, removeUnstable, type RememberedChanges } from './lib/redundancy';
 import { healthFindings, type HealthInput, type LoginProblem, typeConflictText } from './lib/health';
 import {
     aggregate,
@@ -255,6 +257,14 @@ const AGGREGATE_GRACE_MS = 2000;
 const AGGREGATE_TICK_MS = 250;
 /** A timestamp further in the future than this is logged as a warning (once per datapoint) */
 const AGGREGATE_FUTURE_WARN_MS = 60000;
+/** Sender of the messages the other host of a redundant pair has got. Nobody waits for an answer */
+const OTHER_HOST = 'otherHost';
+/** Settings that say which database is used. If one of them is different on both hosts, each one has its own database */
+const DATABASE_SETTINGS = ['host', 'port', 'path', 'dbname', 'organization'];
+/** Milliseconds until a value of the aggregation is in the database after the end of its interval */
+const AGGREGATE_WRITE_TIME_MS = 5_000;
+/** How long the former master of a redundant pair may have needed to write a value it does not buffer */
+const WRITE_TIME_MS = 60_000;
 
 /**
  * Normalize the settings of the write-side aggregation. With aggregation, the filters that drop updates
@@ -434,6 +444,17 @@ export class InfluxDBAdapter extends Adapter {
     // one shared slot would let them cancel each other's throttling out.
     private readonly _connectionErrors: Map<string, { lastLogged: number; lastSeen: number; count: number }> =
         new Map();
+    /**
+     * What this host has remembered as the slave of a redundant pair, per datapoint, until it is stored. New changes
+     * come to its end
+     */
+    readonly #remembered = new Map<string, RememberedChanges>();
+    /** Remembered changes are in the buffer */
+    #isReplayed = false;
+    /** Every host of the redundant pair has a database of its own, and also the slave writes into it */
+    #isOwnDatabase = false;
+    /** The database was empty at the start, null as long as it is not known */
+    #isNewDatabase: boolean | null = null;
     // Per-instance cache file (must NOT be a module global, otherwise instances collide in compact mode)
     private _cacheFile = join(dataDir, 'influxdata.json');
 
@@ -441,7 +462,10 @@ export class InfluxDBAdapter extends Adapter {
         super({
             ...options,
             name: 'influxdb',
-            ready: () => this.main(),
+            ready: async (): Promise<void> => {
+                await this.#prepareForPair();
+                await this.main();
+            },
             message: (obj: ioBroker.Message) => this.processMessage(obj),
             stateChange: (id: string, state: ioBroker.State | null | undefined): void => {
                 this.config.dbname ||= 'iobroker';
@@ -450,6 +474,14 @@ export class InfluxDBAdapter extends Adapter {
                 // Only the configured source state may write into a series: with subscription to '*' the alias
                 // target itself would be found under the same key and logged too (#609)
                 if (!this._influxDPs[id] || this._influxDPs[id].realId !== realId) {
+                    return;
+                }
+                const remembered = this.#remembered.get(id);
+                if (remembered) {
+                    // the ones before have to be stored first
+                    if (state) {
+                        remembered.states.push(state);
+                    }
                     return;
                 }
                 void this.pushHistory(id, state);
@@ -466,6 +498,200 @@ export class InfluxDBAdapter extends Adapter {
                 void this.finish(callback);
             },
         });
+        const answer = this.sendTo?.bind(this) as (...args: unknown[]) => unknown;
+        this.sendTo = ((to: string, ...args: unknown[]) =>
+            to === OTHER_HOST ? undefined : answer(to, ...args)) as typeof this.sendTo;
+    }
+
+    /**
+     * If every host of a redundant pair has a database of its own, the instance on the slave writes into it all the time.
+     * Otherwise only the master uses the database. The slave remembers the last changes, as the master may have them only
+     * in its memory. Without a pair there is nothing to do
+     */
+    async #prepareForPair(): Promise<void> {
+        const pair = getPair(this);
+        const isInDocker = !!this.config.dockerInflux?.enabled;
+        this.#isOwnDatabase =
+            !!pair?.syncRecords &&
+            !!pair.role &&
+            pair.role !== 'single' &&
+            (isInDocker ||
+                hasOwnDatabase(this.config.host) ||
+                DATABASE_SETTINGS.some(setting => pair.isHostSpecific?.(setting)));
+        if (pair?.role !== 'slave') {
+            return;
+        }
+        if (this.#isOwnDatabase) {
+            pair.receiveCommands?.();
+            this.log.info('This host is the slave of the redundant pair and writes into its own database too');
+            if (isInDocker) {
+                await pair.startContainers?.();
+            }
+            return;
+        }
+        await pair.rememberChanges?.();
+        await pair.whenActive?.();
+    }
+
+    /** Get the access to the values of this host for the other host of the redundant pair */
+    #createRecordStore(): InfluxRecordStore {
+        const checkConnection = (): void => {
+            if (!this._connected || !this._client?.getHostsAvailable() || this.isWriteBackoff()) {
+                throw new Error('The database is not available');
+            }
+        };
+        return new InfluxRecordStore({
+            getMeasurements: async () => {
+                checkConnection();
+                const stored = await this.readMeasurements();
+                // a new one can still be only in the buffer
+                const buffered = Object.keys(this._seriesBuffer).filter(id => this._seriesBuffer[id].length);
+                return [...new Set([...stored, ...buffered])];
+            },
+            flush: async id => {
+                checkConnection();
+                await this.storeBufferedSeries(id);
+            },
+            read: async (id, start, end, limit) => {
+                const options = { start, end, limit, offset: 0, sort: 'asc', noTotal: true } as const;
+                const { entries } = await this.readRawEntries(id, options);
+                return entries as StoredPoint[];
+            },
+            getFirst: (id, start, end) => this.#readFirstTime(id, start, end),
+            write: async (id, points) => {
+                checkConnection();
+                const series = points.map(({ ts, val, ack, q, from }) => ({
+                    value: val as string | number | boolean,
+                    time: ts,
+                    from: from || '',
+                    q: q || 0,
+                    ack: !!ack,
+                    ...(this._influxDPs[id]?.customTags && { tags: this._influxDPs[id].customTags }),
+                }));
+                await this.writeSeriesPerID(id, series);
+            },
+            getOldestPending: () => {
+                const now = Date.now();
+                const times = [
+                    ...Object.values(this._seriesBuffer).flatMap(points => points.map(({ time }) => time)),
+                    ...[...this._aggregators.values()].flatMap(aggregator => aggregator.status(now).bucketStart ?? []),
+                ];
+                return times.length ? times.reduce((a, b) => Math.min(a, b)) : null;
+            },
+            isNew: () => !!this.#isNewDatabase,
+            getEndOfFirstIntervals: () => {
+                const now = Date.now();
+                const ends = [...this._aggregators.values()].map(aggregator => {
+                    const { interval, grace } = aggregator.getOptions();
+                    return aggregator.gridStart(now) + interval + grace + AGGREGATE_WRITE_TIME_MS;
+                });
+                return ends.length ? Math.max(...ends) : null;
+            },
+            process: async ({ command, message }) => {
+                if (command === 'dropMeasurements') {
+                    for (const id of message as string[]) {
+                        await this.#dropMeasurement(id);
+                    }
+                } else {
+                    await this.processMessage({ command, message, from: OTHER_HOST } as ioBroker.Message);
+                }
+            },
+        });
+    }
+
+    /**
+     * Get the time of the first point of a measurement
+     *
+     * @param id name of the measurement
+     * @param start start of the range
+     * @param end end of the range, it belongs to it
+     * @returns the time, or null if there is none
+     */
+    async #readFirstTime(id: string, start: number, end: number): Promise<number | null> {
+        const [from, to] = [new Date(start).toISOString(), new Date(end + 1).toISOString()];
+        const query = this.isInfluxQL()
+            ? `SELECT value FROM "${escapeInfluxQLIdentifier(id)}" WHERE time >= '${from}' AND time < '${to}' ORDER BY time ASC LIMIT 1`
+            : // the first one of each series, e.g. per combination of tags
+              `from(bucket: "${escapeFluxString(this.config.dbname)}")\n|> range(start: ${from}, stop: ${to})\n` +
+              `|> filter(fn: (r) => r["_measurement"] == "${escapeFluxString(id)}" and r["_field"] == "value")\n` +
+              `|> first()\n|> keep(columns: ["_time"])\n|> group()\n|> sort(columns: ["_time"])\n|> limit(n: 1)`;
+        const [row] = await this._client!.query<RawEntryRow>(query);
+        const time = row && new Date(row.time ?? row._time).getTime();
+        // a finer precision than milliseconds
+        return time ? Math.max(Math.floor(time), start) : null;
+    }
+
+    /**
+     * Remove a measurement
+     *
+     * @param id its name
+     */
+    async #dropMeasurement(id: string): Promise<void> {
+        await this._client!.dropMeasurement(id);
+        // a measurement that is gone must not keep a buffer that would recreate it
+        delete this._seriesBuffer[id];
+        delete this._conflictingPoints[id];
+    }
+
+    /**
+     * Store the changes this host has remembered as the slave of a redundant pair, and the former master may have had
+     * only in its memory. A point that is in the database already is replaced by the same one. Called as soon as values
+     * can be buffered
+     */
+    #storeRemembered(): void {
+        const now = Date.now();
+        const count = this.#remembered.size;
+        const { seriesBufferMax, seriesBufferFlushInterval, host } = this.config;
+        // at the shared address there is always the database of the master, so this one has nothing of the time before
+        const isOther = host === getPair(this)?.sharedAddress;
+        const maxMissingTime = (seriesBufferMax ? (seriesBufferFlushInterval as number) * 1000 : 0) + WRITE_TIME_MS;
+        for (const [id, changes] of this.#remembered) {
+            this.#remembered.delete(id);
+            const settings = this._influxDPs[id];
+            if (!settings) {
+                continue;
+            }
+            const aggregator = this._aggregators.get(id);
+            let start = isOther ? changes.since : Math.max(changes.since, now - maxMissingTime);
+            if (aggregator) {
+                // Intervals are written as a whole, so none may start in the middle. Only if not even the running one is
+                // known from its beginning, it has to be like this
+                const { interval, grace } = aggregator.getOptions();
+                const first = aggregator.gridStart(start - (isOther ? 0 : grace));
+                const next = first < changes.since ? first + interval : first;
+                start = next <= now ? next : changes.since;
+            }
+            // the ones of the start itself belong to it
+            const { before, missing } = planReplay(changes, start - 1, 0, now);
+            settings.state = before ? { ...before } : null;
+            settings.lastLogTime = before?.ts;
+
+            if (aggregator) {
+                const val = typeof before?.val === 'boolean' ? Number(before.val) : parseFloat(before?.val as string);
+                aggregator.startAt(start, before && isFinite(val) ? { ts: before.ts, val } : null);
+                missing.forEach(state => void this.pushHistory(id, state));
+                continue;
+            }
+
+            // The time between the changes is known, so nothing has to wait for it. Only the last one may still be unstable
+            const { debounceTime } = settings;
+            const states = debounceTime ? removeUnstable(missing, debounceTime) : missing;
+            states.forEach((state, i) => {
+                if (settings.blocked && settings.state && settings.state.ts + settings.blockTime <= state.ts) {
+                    void this.flushBlocked(id);
+                }
+                settings.debounceTime = i < states.length - 1 ? 0 : debounceTime;
+                void this.pushHistory(id, state);
+            });
+            settings.debounceTime = debounceTime;
+            if (settings.changesOnly && settings.changesRelogInterval > 0 && !settings.relogTimeout) {
+                this.startRelogTimer(id);
+            }
+        }
+        if (count) {
+            this.#isReplayed = true;
+            this.log.info(`Continued ${count} datapoints of the former master of the redundant pair`);
+        }
     }
 
     /**
@@ -966,6 +1192,7 @@ export class InfluxDBAdapter extends Adapter {
         }
         // aggregation points of the start (restored intervals) wait for the client: now they can be buffered
         this.writePendingAggregatedPoints();
+        this.#storeRemembered();
 
         try {
             const dbNames: string[] = await this._client.getDatabaseNames();
@@ -1053,6 +1280,16 @@ export class InfluxDBAdapter extends Adapter {
     }
 
     async processStartValues(): Promise<void> {
+        if (this.#isOwnDatabase) {
+            this.#isNewDatabase ??= !(await this.readMeasurements()).length;
+            // only the first call does something
+            getPair(this)?.syncRecords?.(this.#createRecordStore());
+        }
+        if (this.#isReplayed) {
+            // what this host has remembered should not stay in the memory of a single host any longer
+            this.#isReplayed = false;
+            void this.storeBufferedSeries().catch(e => this.logBufferError(e));
+        }
         // start values are written only once: a reconnect must not log them again
         const tasks = this._tasksStart.splice(0);
         for (const taskId of tasks) {
@@ -1403,6 +1640,10 @@ export class InfluxDBAdapter extends Adapter {
     async processMessage(msg: ioBroker.Message): Promise<void> {
         this.log.debug(`Incoming message ${msg.command} from ${msg.from}`);
         this.config.dbname ||= 'iobroker';
+        const change = this.#isOwnDatabase && msg.from !== OTHER_HOST ? getChange(msg.command, msg.message) : null;
+        if (change) {
+            getPair(this)?.changeRecords?.(change);
+        }
         try {
             if (msg.command === 'help') {
                 // what the instance answers, for AI agents and script authors; needs no connection
@@ -1589,7 +1830,7 @@ export class InfluxDBAdapter extends Adapter {
         }
         // set default history if not yet set
         const obj = await this.getForeignObjectAsync('system.config');
-        if (obj?.common && !obj.common.defaultHistory) {
+        if (obj?.common && !obj.common.defaultHistory && getPair(this)?.role !== 'slave') {
             obj.common.defaultHistory = this.namespace;
             this.setForeignObject('system.config', obj, error => {
                 if (error) {
@@ -1649,6 +1890,7 @@ export class InfluxDBAdapter extends Adapter {
         if (this.instance !== 0) {
             this._cacheFile = this._cacheFile.replace(/\.json$/, `_${this.instance}.json`);
         }
+        this.#selectCacheFile();
         // analyse if by the last stop the values were cached into file
         try {
             if (statSync(this._cacheFile).isFile()) {
@@ -1688,6 +1930,7 @@ export class InfluxDBAdapter extends Adapter {
 
         // read all custom settings
         const doc = await this.getObjectViewAsync('system', 'custom', {});
+        const remembered = getPair(this)?.takeChanges?.() ?? {};
 
         if (doc?.rows) {
             const l = doc.rows.length;
@@ -1720,7 +1963,20 @@ export class InfluxDBAdapter extends Adapter {
 
                     this._influxDPs[id].realId = realId;
                     this.setupAggregator(id);
-                    await this.writeInitialValue(realId, id);
+                    const changes = remembered[realId];
+                    if (changes) {
+                        // it goes on without a start value
+                        this.#remembered.set(id, changes);
+                        if (!changes.before && !changes.states.length) {
+                            const state = await this.getForeignStateAsync(realId);
+                            // the changes can arrive meanwhile
+                            if (state && !changes.states.length) {
+                                changes.before = state;
+                            }
+                        }
+                    } else {
+                        await this.writeInitialValue(realId, id);
+                    }
                 }
             }
         }
@@ -1772,6 +2028,11 @@ export class InfluxDBAdapter extends Adapter {
         void this.registerUsedPorts();
 
         void this.connect();
+
+        if (!this._client) {
+            // there is nothing to store it in, see the error in the log
+            this.#remembered.clear();
+        }
 
         if (this._client) {
             // store all buffered data every x seconds to not lost the data
@@ -1866,8 +2127,8 @@ export class InfluxDBAdapter extends Adapter {
             this.config.dockerGrafana!.enabled = false;
         }
         const instanceObj = await this.getForeignObjectAsync(`system.adapter.${this.namespace}`);
-        if (!instanceObj?.common) {
-            return false;
+        if (!instanceObj?.common || getPair(this)?.role === 'slave') {
+            return false; // only the master of a redundant pair can write objects
         }
         const localLinks: Record<string, any> = { ...((instanceObj.common.localLinks as Record<string, any>) || {}) };
         let link: Record<string, any> | undefined;
@@ -3007,7 +3268,8 @@ datasources:
                         );
                         await this.writeOnePointForID(pointId, point, true);
                     }
-                    if (adjustType) {
+                    // on the slave of a redundant pair the master does it
+                    if (adjustType && getPair(this)?.role !== 'slave') {
                         const obj: ioBroker.StateObject = {} as ioBroker.StateObject;
                         obj.common = {} as ioBroker.StateCommon;
                         obj.common.custom = {};
@@ -3059,6 +3321,25 @@ datasources:
                     );
                     this._errorPoints[pointId] = 0;
                 }
+            }
+        }
+    }
+
+    /**
+     * js-controller copies the file with the buffer to the slave of a redundant pair, for the next master. If every host
+     * has a database of its own, it also has a file of its own, which stays there
+     */
+    #selectCacheFile(): void {
+        const own = this._cacheFile.replace(/\.json$/, '_own.json');
+        const file = this.#isOwnDatabase ? own : this._cacheFile;
+        const other = this.#isOwnDatabase ? this._cacheFile : own;
+        this._cacheFile = file;
+        if (!existsSync(file) && existsSync(other) && getPair(this)?.role !== 'slave') {
+            // from the time before the settings were changed, or before there was a pair
+            try {
+                renameSync(other, file);
+            } catch (e) {
+                this.log.warn(`Cannot use the buffer of the last stop: ${formatError(e)}`);
             }
         }
     }
@@ -5153,10 +5434,7 @@ ${!this.config.usetags ? '|> pivot(rowKey:["_time"], columnKey: ["_field"], valu
             let removed = 0;
             for (const victim of victims) {
                 try {
-                    await this._client!.dropMeasurement(victim.id);
-                    // a measurement that is gone must not keep a buffer that would recreate it
-                    delete this._seriesBuffer[victim.id];
-                    delete this._conflictingPoints[victim.id];
+                    await this.#dropMeasurement(victim.id);
                     removed++;
                 } catch (error) {
                     this.log.warn(`Cannot remove ${victim.id}: ${formatError(error)}`);
@@ -5164,6 +5442,10 @@ ${!this.config.usetags ? '|> pivot(rowKey:["_time"], columnKey: ["_field"], valu
                 }
             }
 
+            if (this.#isOwnDatabase && removed) {
+                const ids = victims.map(({ id }) => id).filter(id => !failed.includes(id));
+                getPair(this)?.changeRecords?.({ command: 'dropMeasurements', message: ids });
+            }
             const deleted = {
                 datapoints: removed,
                 values: victims
