@@ -52,21 +52,12 @@ export interface RecordStoreHost {
  * Get what the other host has to do if this one gets a message that changes values
  *
  * @param command the command
- * @param message its data. A value to store that has no time gets the current one, so it is the same on both hosts
- * @param now the current time
+ * @param message its data
  * @returns the change, or null if the other host does not need it
  */
-export function getChange(command: string, message: any, now = Date.now()): { command: string; message: any } | null {
+export function getChange(command: string, message: any): { command: string; message: any } | null {
     if (!CHANGING_COMMANDS.includes(command)) {
         return null;
-    }
-    if (command === 'storeState' && message && typeof message === 'object') {
-        const items = Array.isArray(message) ? message : [message];
-        for (const state of items.flatMap(item => item?.state ?? [])) {
-            if (state && typeof state === 'object') {
-                state.ts ??= now;
-            }
-        }
     }
     return { command, message: structuredClone(message) };
 }

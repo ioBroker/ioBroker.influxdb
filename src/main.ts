@@ -464,7 +464,10 @@ export class InfluxDBAdapter extends Adapter {
             name: 'influxdb',
             ready: async (): Promise<void> => {
                 await this.#prepareForPair();
-                await this.main();
+                // stopped while it was waiting on the slave: a start now would take the buffer file and connect
+                if (!this._finished) {
+                    await this.main();
+                }
             },
             message: (obj: ioBroker.Message) => this.processMessage(obj),
             stateChange: (id: string, state: ioBroker.State | null | undefined): void => {
@@ -1198,6 +1201,12 @@ export class InfluxDBAdapter extends Adapter {
             const dbNames: string[] = await this._client.getDatabaseNames();
             // InfluxDB took the login
             this._loginProblem = null;
+            if (this.#isOwnDatabase) {
+                // Before the first value can be written: with one single value the database would not count as new any
+                // more, and the other host would never fill it
+                this.#isNewDatabase ??=
+                    !dbNames.includes(this.config.dbname) || !(await this.readMeasurements()).length;
+            }
             this.setConnected(true); // ??? to early, move down?
             if (!dbNames.includes(this.config.dbname)) {
                 await this._client.createDatabase(this.config.dbname);
@@ -1281,7 +1290,6 @@ export class InfluxDBAdapter extends Adapter {
 
     async processStartValues(): Promise<void> {
         if (this.#isOwnDatabase) {
-            this.#isNewDatabase ??= !(await this.readMeasurements()).length;
             // only the first call does something
             getPair(this)?.syncRecords?.(this.#createRecordStore());
         }
