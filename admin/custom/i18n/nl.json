@@ -53,7 +53,7 @@
     "influxdb_range_all": "Alle waarden",
     "influxdb_range_end": "Tot",
     "influxdb_range_month": "Laatste 30 dagen",
-    "influxdb_range_start": "Van",
+    "influxdb_range_start": "Starttijd",
     "influxdb_range_year": "Laatste 365 dagen",
     "influxdb_refresh": "Vernieuwen",
     "influxdb_save": "Opslaan",

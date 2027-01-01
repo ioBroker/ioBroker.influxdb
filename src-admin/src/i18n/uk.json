@@ -53,7 +53,7 @@
     "influxdb_range_all": "Усі значення",
     "influxdb_range_end": "До",
     "influxdb_range_month": "Останні 30 днів",
-    "influxdb_range_start": "Від",
+    "influxdb_range_start": "Час початку",
     "influxdb_range_year": "Останні 365 днів",
     "influxdb_refresh": "Оновити",
     "influxdb_save": "Зберегти",

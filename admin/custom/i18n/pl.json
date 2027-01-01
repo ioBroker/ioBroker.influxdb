@@ -53,7 +53,7 @@
     "influxdb_range_all": "Wszystkie wartości",
     "influxdb_range_end": "Do",
     "influxdb_range_month": "Ostatnie 30 dni",
-    "influxdb_range_start": "Od",
+    "influxdb_range_start": "Czas rozpoczęcia",
     "influxdb_range_year": "Ostatnie 365 dni",
     "influxdb_refresh": "Odśwież",
     "influxdb_save": "Zapisz",
