@@ -51,6 +51,8 @@ class FakeAdapter {
 /** Points per time, like in InfluxDB: a second one at the same time replaces the first one */
 let database;
 let isAvailable;
+/** Called while the retention is set: the instance is connected already, but has not finished the start */
+let whileConnecting;
 
 class FakeDatabase {
     async query(query) {
@@ -65,7 +67,9 @@ class FakeDatabase {
         }
         return ['iobroker'];
     }
-    async applyRetentionPolicyToDB() {}
+    async applyRetentionPolicyToDB() {
+        await whileConnecting?.();
+    }
     async ping() {
         return [{ online: true }];
     }
@@ -126,6 +130,7 @@ describe('Test redundancy', function () {
         now = Date.now();
         database = {};
         isAvailable = true;
+        whileConnecting = null;
         adapter = null;
         fs.readdirSync(dataDir).forEach(file => fs.rmSync(path.join(dataDir, file)));
     });
@@ -258,6 +263,48 @@ describe('Test redundancy', function () {
         await wait();
         assert.strictEqual(adapter.store.getStoredUntil(), now - 3 * SECOND - 1);
         assert.ok(adapter.store.getCompleteFrom() <= Date.now());
+    });
+
+    it('knows that the database is new, although the first value is written while the instance connects', async function () {
+        const config = { host: 'localhost', seriesBufferMax: 0 };
+        whileConnecting = async () => {
+            adapter.options.stateChange(ID, change(now, 1));
+            await wait();
+            assert.deepStrictEqual(read(), [[now, 1]]);
+        };
+        await start(null, { config });
+        await wait();
+        assert.strictEqual(adapter.store.isNew(), true);
+        await stop();
+        // and the next time it is not new any more
+        whileConnecting = null;
+        await start(null, { config });
+        assert.strictEqual(adapter.store.isNew(), false);
+    });
+
+    it('does not start if it was stopped while it waited on the slave', async function () {
+        const waiting = start(null);
+        adapter.redundancy.whenActive = async () => {
+            await stopped;
+            adapter.redundancy.role = 'master';
+        };
+        const current = adapter;
+        const stopped = stop();
+        await stopped;
+        adapter = current;
+        await waiting;
+        adapter = null;
+        assert.ok(!current._client, 'not connected');
+    });
+
+    it('refuses a value without a time like without a pair', async function () {
+        await start(null, { role: 'master', config: { host: 'localhost', seriesBufferMax: 0 } });
+        adapter.sent = [];
+        const message = { id: ID, state: { val: 5, ack: true } };
+        await adapter.options.message({ command: 'storeState', message, from: 'script', callback: 1 });
+        assert.ok(adapter.sent[0][2].error, JSON.stringify(adapter.sent));
+        assert.strictEqual(message.state.ts, undefined);
+        assert.deepStrictEqual(read(), []);
     });
 
     it('a host without a pair works as before', async function () {

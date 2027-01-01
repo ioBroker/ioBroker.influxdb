@@ -171,6 +171,53 @@ describe('getHistory: ID and start', function () {
                 assert.ok(main.includes(new Date(end - 3_600_000).toISOString()), main);
             });
 
+            it('uses the limit if there is no count for none and onchange (#391)', async function () {
+                const end = Date.UTC(2026, 10, 19, 12);
+                for (const aggregate of ['none', 'onchange']) {
+                    for (const [options, expected] of [
+                        [{ limit: 3000 }, 3000],
+                        [{}, 2000],
+                        [{ limit: 3000, count: 20 }, 20],
+                    ]) {
+                        const adapter = connected(dbversion);
+                        // without a start the newest values are read, and there the number is in the query
+                        await getHistory(adapter, { id: ID, options: { aggregate, end, ...options } });
+                        const main = adapter.queries.find(q => q.includes('ORDER BY') || q.includes('sort('));
+                        assert.ok(
+                            main.includes(dbversion === '2.x' ? `limit(n: ${expected})` : ` LIMIT ${expected}`),
+                            main,
+                        );
+                    }
+                }
+            });
+
+            it('answers ack and q with their types if they are stored as tags (#340)', async function () {
+                const ts = Date.UTC(2026, 10, 19, 11);
+                const adapter = connected(dbversion);
+                adapter.config.usetags = true;
+                const rows = [
+                    { ack: 'false', q: '0' },
+                    { ack: 'true', q: '64' },
+                    { ack: false, q: 1 },
+                ].map((row, i) => ({ ...row, val: i, value: i, _value: i, time: new Date(ts + i * 1000), from: 'x' }));
+                const isMain = q => q.includes('ORDER BY') || q.includes('sort(');
+                adapter._client.query = async q => (isMain(q) ? rows : []);
+                adapter._client.queries = async queries => queries.map(q => (isMain(q) ? rows : []));
+                const answer = await getHistory(adapter, {
+                    id: ID,
+                    options: { aggregate: 'none', ack: true, q: true, start: ts - 1000, end: ts + 60_000 },
+                });
+                assert.deepStrictEqual(
+                    answer.result.filter(({ val }) => val !== null).map(({ val, ack, q }) => [val, ack, q]),
+                    [
+                        [0, false, 0],
+                        [1, true, 64],
+                        [2, false, 1],
+                    ],
+                    JSON.stringify(answer),
+                );
+            });
+
             it('does not enable logging for an ID that is not enabled (#603)', async function () {
                 const adapter = connected(dbversion);
                 const pushed = [];

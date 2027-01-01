@@ -138,6 +138,59 @@ interface RawEntryRow {
     total?: number;
 }
 
+/** With metadata stored as tags, `ack` is the text "true" or "false": taken as it is, both would count as true */
+function ackFromDB<T>(ack: T): T | boolean {
+    return typeof ack === 'string' ? ack === 'true' || ack === '1' : ack;
+}
+
+/** With metadata stored as tags, `q` is a text, too */
+function qualityFromDB<T>(q: T): T | number {
+    return typeof q === 'string' ? parseInt(q, 10) || 0 : q;
+}
+
+/**
+ * The value to write if a stored value is changed. It must have the type of the old one, as InfluxDB refuses every other
+ * one, and then the old value would be deleted already.
+ *
+ * @param id the datapoint
+ * @param stored the value in the database
+ * @param val the new value, undefined to keep the old one
+ * @returns the new value with the type of the old one
+ */
+function getUpdatedValue(id: string, stored: ioBroker.StateValue | undefined, val: unknown): ioBroker.StateValue {
+    if (val === undefined) {
+        val = stored;
+    }
+    const text = typeof val === 'string' ? val.trim() : val;
+    switch (typeof stored) {
+        case 'number':
+            if (typeof text === 'boolean' || (text !== '' && text !== null && isFinite(Number(text)))) {
+                return Number(text);
+            }
+            break;
+        case 'boolean':
+            if (text === true || text === 1 || text === 'true' || text === '1') {
+                return true;
+            }
+            if (text === false || text === 0 || text === 'false' || text === '0') {
+                return false;
+            }
+            break;
+        case 'string':
+            if (val !== null) {
+                return typeof val === 'string' ? val : JSON.stringify(val);
+            }
+            break;
+        default:
+            if (val !== null && val !== undefined && (typeof val !== 'number' || isFinite(val))) {
+                return val as ioBroker.StateValue;
+            }
+    }
+    throw new Error(
+        `Nothing updated for ${id}: ${JSON.stringify(val)} cannot replace the value ${JSON.stringify(stored)}`,
+    );
+}
+
 /** Convert one stored point into the entry format of the ioBroker history API */
 function rawRowToEntry(row: RawEntryRow): IobDataEntry {
     const value = row.value !== undefined ? row.value : row._value;
@@ -253,6 +306,8 @@ function parseNumberWithNull(value: any): number | null {
 
 /** Default wait after the end of an aggregation interval, for updates that arrive late */
 const AGGREGATE_GRACE_MS = 2000;
+/** The longest time a timer of Node.js can have */
+const MAX_TIMER_SECONDS = 2147483;
 /** How often the aggregations are checked for completed intervals / due intermediate values */
 const AGGREGATE_TICK_MS = 250;
 /** A timestamp further in the future than this is logged as a warning (once per datapoint) */
@@ -671,7 +726,8 @@ export class InfluxDBAdapter extends Adapter {
 
             if (aggregator) {
                 const val = typeof before?.val === 'boolean' ? Number(before.val) : parseFloat(before?.val as string);
-                aggregator.startAt(start, before && isFinite(val) ? { ts: before.ts, val } : null);
+                const isKnown = before && isFinite(val) && !this.isIgnored(id, before);
+                aggregator.startAt(start, isKnown ? { ts: before.ts, val } : null);
                 missing.forEach(state => void this.pushHistory(id, state));
                 continue;
             }
@@ -1874,7 +1930,10 @@ export class InfluxDBAdapter extends Adapter {
                 this.config.changesRelogInterval = 2147483;
             }
         }
-        this.config.seriesBufferFlushInterval = parseInt(this.config.seriesBufferFlushInterval as string, 10) || 600;
+        this.config.seriesBufferFlushInterval = Math.min(
+            parseInt(this.config.seriesBufferFlushInterval as string, 10) || 600,
+            MAX_TIMER_SECONDS,
+        );
         this.config.requestTimeout = parseInt(this.config.requestTimeout as string, 10) || 30000;
         this.config.changesMinDelta = parseNumber(this.config.changesMinDelta.toString().replace(/,/g, '.'), 0);
 
@@ -2428,7 +2487,7 @@ datasources:
         if (state && aggregator) {
             // the current value is held from its timestamp on, but it is no update in this interval
             const val = typeof state.val === 'boolean' ? (state.val ? 1 : 0) : parseFloat(state.val as string);
-            if (isFinite(val)) {
+            if (isFinite(val) && this._influxDPs[id] && !this.isIgnored(id, state)) {
                 this._influxDPs[id]?.enableDebugLogs &&
                     this.log.debug(`aggregation[${id}] seed ts=${state.ts} val=${val}`);
                 this.writeAggregatedPoints(id, aggregator.seed(state.ts, val, Date.now()));
@@ -2510,6 +2569,11 @@ datasources:
                 }
             }
 
+            // Everything else is filtered before it becomes the last value, but the value of the start is not (#423)
+            if (timerRelog && this.isIgnored(id, state)) {
+                return;
+            }
+
             if (!timerRelog) {
                 const valueUnstable = !!this._influxDPs[id].timeout;
                 // When a debounce timer runs and the value is the same as the last one, ignore it
@@ -2529,33 +2593,7 @@ datasources:
                     this._influxDPs[id].timeout = null;
                 }
 
-                if (settings.ignoreZero && (state.val === undefined || state.val === null || state.val === 0)) {
-                    settings.enableDebugLogs &&
-                        this.log.debug(
-                            `value ignore because zero or null ${id}, new-value=${state.val}, ts=${state.ts}`,
-                        );
-                    return;
-                }
-                if (
-                    typeof settings.ignoreBelowNumber === 'number' &&
-                    typeof state.val === 'number' &&
-                    state.val < settings.ignoreBelowNumber
-                ) {
-                    settings.enableDebugLogs &&
-                        this.log.debug(
-                            `value ignored because below ${settings.ignoreBelowNumber} for ${id}, new-value=${state.val}, ts=${state.ts}`,
-                        );
-                    return;
-                }
-                if (
-                    typeof settings.ignoreAboveNumber === 'number' &&
-                    typeof state.val === 'number' &&
-                    state.val > settings.ignoreAboveNumber
-                ) {
-                    settings.enableDebugLogs &&
-                        this.log.debug(
-                            `value ignored because above ${settings.ignoreAboveNumber} for ${id}, new-value=${state.val}, ts=${state.ts}`,
-                        );
+                if (this.isIgnored(id, state)) {
                     return;
                 }
 
@@ -2730,13 +2768,37 @@ datasources:
         }
     }
 
+    /**
+     * Whether a value must not be logged because of "Ignore 0 and null values" or "Ignore values below/above"
+     *
+     * @param id the ID the datapoint is logged as (alias ID if set)
+     * @param state the value
+     */
+    isIgnored(id: string, { val, ts }: Pick<ioBroker.State, 'val' | 'ts'>): boolean {
+        const { ignoreZero, ignoreBelowNumber, ignoreAboveNumber, enableDebugLogs } = this._influxDPs[id];
+        let reason = '';
+        if (ignoreZero && (val === undefined || val === null || val === 0)) {
+            reason = 'zero or null';
+        } else if (typeof val === 'number' && typeof ignoreBelowNumber === 'number' && val < ignoreBelowNumber) {
+            reason = `below ${ignoreBelowNumber}`;
+        } else if (typeof val === 'number' && typeof ignoreAboveNumber === 'number' && val > ignoreAboveNumber) {
+            reason = `above ${ignoreAboveNumber}`;
+        }
+        if (reason && enableDebugLogs) {
+            this.log.debug(`value ignored because ${reason} for ${id}, new-value=${val}, ts=${ts}`);
+        }
+        return !!reason;
+    }
+
     /** (Re)start the timed relog. A running timer is cleared first, otherwise it would be orphaned and relog forever */
     startRelogTimer(id: string): void {
         const dp = this._influxDPs[id];
         if (dp.relogTimeout) {
             clearTimeout(dp.relogTimeout);
         }
-        dp.relogTimeout = setTimeout(_id => this.reLogHelper(_id), dp.changesRelogInterval * 1000, id);
+        // a longer time than a timer can have would fire at once, again and again (#324)
+        const delay = Math.min(dp.changesRelogInterval, MAX_TIMER_SECONDS) * 1000;
+        dp.relogTimeout = setTimeout(_id => this.reLogHelper(_id), delay, id);
     }
 
     /** Remember the newest value received during blockTime and log it once blockTime is over */
@@ -3284,13 +3346,13 @@ datasources:
                         obj.common.custom[this.namespace] = {};
                         obj.common.custom[this.namespace].storageType = this._influxDPs[pointId].storageType;
 
-                        this.extendForeignObject(pointId, obj, error => {
+                        // the settings are in the object of the state, which has another ID if an alias ID is used
+                        const { realId } = this._influxDPs[pointId];
+                        this.extendForeignObject(realId, obj, error => {
                             if (error) {
-                                this.log.error(
-                                    `error updating history config for ${pointId} to pin datatype: ${error}`,
-                                );
+                                this.log.error(`error updating history config for ${realId} to pin datatype: ${error}`);
                             } else {
-                                this.log.info(`changed history configuration to pin detected datatype for ${pointId}`);
+                                this.log.info(`changed history configuration to pin detected datatype for ${realId}`);
                             }
                         });
                     }
@@ -3640,16 +3702,14 @@ datasources:
                 if (found) {
                     const stored = found;
                     const storedState: ioBroker.State = {
-                        val: stored.val === undefined ? stored.value : stored.val,
-                        ack: stored.ack,
-                        q: stored.q,
+                        // checked before the old value is deleted
+                        val: getUpdatedValue(id, stored.val === undefined ? stored.value : stored.val, state.val),
+                        ack: ackFromDB(stored.ack),
+                        q: qualityFromDB(stored.q),
                         ts: stored.ts,
                         from: stored.from,
                     } as ioBroker.State;
 
-                    if (state.val !== undefined) {
-                        storedState.val = state.val;
-                    }
                     if (state.ack !== undefined) {
                         storedState.ack = state.ack;
                     }
@@ -3694,6 +3754,8 @@ datasources:
             try {
                 const result = await this._client?.query<{
                     value?: ioBroker.StateValue;
+                    /** with metadata stored as tags there is no pivot, and the value is in this column */
+                    _value?: ioBroker.StateValue;
                     val: ioBroker.StateValue;
                     ack: boolean;
                     q: number;
@@ -3707,15 +3769,13 @@ datasources:
                 if (result?.length) {
                     const stored = result[0];
                     const storedState: ioBroker.State = {
-                        val: stored.val === undefined ? stored.value : stored.val,
-                        ack: stored.ack,
-                        q: stored.q,
+                        // checked before the old value is deleted
+                        val: getUpdatedValue(id, stored.val ?? stored.value ?? stored._value, state.val),
+                        ack: ackFromDB(stored.ack),
+                        q: qualityFromDB(stored.q),
                         ts: stored.ts || stored.time,
                         from: stored.from,
                     } as ioBroker.State;
-                    if (state.val !== undefined) {
-                        storedState.val = state.val;
-                    }
                     if (state.ack !== undefined) {
                         storedState.ack = state.ack;
                     }
@@ -3727,12 +3787,8 @@ datasources:
                     }
                     storedState.ts = state.ts;
 
-                    try {
-                        await this._delete(id, { mode: 'one', ts: new Date(stored.time || stored.ts).getTime() });
-                        await this.pushValueIntoDB(id, storedState, true);
-                    } catch {
-                        this.log.error(`Cannot delete value for ${id}: ${JSON.stringify(state)}`);
-                    }
+                    await this._delete(id, { mode: 'one', ts: new Date(stored.time || stored.ts).getTime() });
+                    await this.pushValueIntoDB(id, storedState, true);
                 } else {
                     this.log.error(`Cannot find value to delete for ${id}: ${JSON.stringify(state)}`);
                     throw new Error('not found');
@@ -4426,10 +4482,10 @@ datasources:
                                             item.from = storedItem.from;
                                         }
                                         if (storedItem.ack !== undefined) {
-                                            item.ack = storedItem.ack;
+                                            item.ack = ackFromDB(storedItem.ack);
                                         }
                                         if (storedItem.q !== undefined) {
-                                            item.q = storedItem.q;
+                                            item.q = qualityFromDB(storedItem.q);
                                         }
                                         result.push(item);
                                     }
@@ -4462,10 +4518,10 @@ datasources:
                                         item.from = storedItem.from;
                                     }
                                     if (storedItem.ack !== undefined) {
-                                        item.ack = storedItem.ack;
+                                        item.ack = ackFromDB(storedItem.ack);
                                     }
                                     if (storedItem.q !== undefined) {
-                                        item.q = storedItem.q;
+                                        item.q = qualityFromDB(storedItem.q);
                                     }
                                     result.push(item);
                                 }
@@ -4520,7 +4576,7 @@ datasources:
             start: msg.message.options.start,
             end: msg.message.options.end || new Date().getTime() + 5000000,
             step: parseInt(msg.message.options.step, 10) || undefined,
-            count: parseInt(msg.message.options.count, 10) || 500,
+            count: parseInt(msg.message.options.count, 10),
             aggregate: msg.message.options.aggregate || 'average', // One of: max, min, average, total
             limit:
                 parseInt(msg.message.options.limit, 10) ||
@@ -4916,10 +4972,10 @@ ${!this.config.usetags ? '|> pivot(rowKey:["_time"], columnKey: ["_field"], valu
                                         item.from = storedItem.from;
                                     }
                                     if (storedItem.ack !== undefined) {
-                                        item.ack = storedItem.ack;
+                                        item.ack = ackFromDB(storedItem.ack);
                                     }
                                     if (storedItem.q !== undefined) {
-                                        item.q = storedItem.q;
+                                        item.q = qualityFromDB(storedItem.q);
                                     }
 
                                     if (typeof item.val === 'number' && options.round) {

@@ -276,6 +276,80 @@ describe('delete: message handlers', function () {
                 assert.deepStrictEqual(adapter.calls, []);
             });
 
+            /** An adapter with one stored value. With metadata as tags, 2.x answers without pivot and with texts */
+            function withStored(value, usetags) {
+                const adapter = connected(dbversion);
+                adapter.config.usetags = usetags;
+                adapter.pushed = [];
+                adapter.pushValueIntoDB = async (id, state) => adapter.pushed.push(state);
+                const meta = usetags ? { ack: 'false', q: '0' } : { ack: false, q: 0 };
+                const stored = usetags && dbversion === '2.x' ? { _value: value } : { value };
+                const { query } = adapter._client;
+                adapter._client.query = async text => {
+                    await query(text);
+                    return /^(SELECT|from)/.test(text) ? [{ ...stored, ...meta, time: new Date(T), from: 'x' }] : [];
+                };
+                return adapter;
+            }
+
+            it('update keeps the type of the stored value (#333)', async function () {
+                for (const [stored, val, expected] of [
+                    [1, '5.5', 5.5],
+                    [1, 7, 7],
+                    [1, undefined, 1],
+                    [true, 'false', false],
+                    [true, 0, false],
+                    [false, 1, true],
+                    ['a', 5, '5'],
+                    ['a', '', ''],
+                ]) {
+                    const adapter = withStored(stored);
+                    const answer = await send(adapter, 'update', { id: ID, state: { ts: T, val } });
+                    assert.strictEqual(answer.success, true, JSON.stringify(answer));
+                    assert.strictEqual(adapter.pushed.length, 1);
+                    assert.strictEqual(adapter.pushed[0].val, expected);
+                    assert.strictEqual(adapter.pushed[0].ack, false);
+                }
+            });
+
+            it('update does not delete the old value if the new one cannot be stored (#333)', async function () {
+                for (const [stored, val] of [
+                    [1, 'abc'],
+                    [1, ''],
+                    [1, null],
+                    [1, '1,5'],
+                    [true, 'abc'],
+                    [true, 2],
+                    ['a', null],
+                ]) {
+                    const adapter = withStored(stored);
+                    const answer = await send(adapter, 'update', { id: ID, state: { ts: T, val } });
+                    assert.ok(/Nothing updated/.test(answer.error), JSON.stringify(answer));
+                    assert.deepStrictEqual(adapter.pushed, []);
+                    // only the search for the value
+                    assert.strictEqual(adapter.calls.length, 1, JSON.stringify(adapter.calls));
+                }
+            });
+
+            if (dbversion !== '3.x') {
+                it('update keeps value, ack and q if they are stored as tags (#340)', async function () {
+                    const adapter = withStored(5, true);
+                    const answer = await send(adapter, 'update', { id: ID, state: { ts: T, q: 1 } });
+                    assert.strictEqual(answer.success, true, JSON.stringify(answer));
+                    const [{ val, ack, q }] = adapter.pushed;
+                    assert.deepStrictEqual({ val, ack, q }, { val: 5, ack: false, q: 1 });
+                });
+            }
+
+            it('update answers the error if the changed value cannot be written', async function () {
+                const adapter = withStored(1);
+                adapter.pushValueIntoDB = async () => {
+                    throw new Error('field type conflict');
+                };
+                const answer = await send(adapter, 'update', { id: ID, state: { ts: T, val: 2 } });
+                assert.ok(/field type conflict/.test(answer.error), JSON.stringify(answer));
+            });
+
             it('deleteAll still deletes everything of the datapoint', async function () {
                 const adapter = connected(dbversion);
                 const before = Date.now();
