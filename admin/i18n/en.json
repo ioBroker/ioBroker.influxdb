@@ -70,7 +70,7 @@
     "Validate SSL certificate": "Validate SSL certificate",
     "aliasId": "Alias ID",
     "blockTime": "At most one value is recorded within this time. If the value changes meanwhile, the newest value is recorded when the time is over. 0 = off.",
-    "debounce": "Ignore changes till value stays unchanged for X Milliseconds",
+    "debounce": "A value is recorded only after it has not changed for this time. 0 = off.",
     "docker_explanation": "The adapter can run its own InfluxDB server in a Docker container. Docker must be installed on this host and the ioBroker user must be allowed to use it. The container is created and started automatically, and the adapter connects to it.",
     "health-check help": "Pings the database server regularly to detect a lost connection.",
     "ignore values above x": "Ignore values above",

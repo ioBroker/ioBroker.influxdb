@@ -70,7 +70,7 @@
     "Validate SSL certificate": "Vérifier le certificat SSL",
     "aliasId": "ID d'alias",
     "blockTime": "Au plus une valeur est enregistrée pendant ce temps. Si la valeur change entre-temps, la valeur la plus récente est enregistrée à la fin de ce temps. 0 = désactivé.",
-    "debounce": "Ignorer les changements jusqu'à ce que la valeur reste inchangée pendant X millisecondes",
+    "debounce": "Une valeur n'est enregistrée qu'après être restée inchangée pendant ce temps. 0 = désactivé.",
     "docker_explanation": "L'adaptateur peut exécuter son propre serveur InfluxDB dans un conteneur Docker. Docker doit être installé sur cet hôte et l'utilisateur ioBroker doit être autorisé à l'utiliser. Le conteneur est créé et démarré automatiquement, et l'adaptateur s'y connecte.",
     "health-check help": "Envoie régulièrement des pings au serveur de base de données pour détecter une perte de connexion.",
     "ignore values above x": "Ignorer les valeurs supérieures à",

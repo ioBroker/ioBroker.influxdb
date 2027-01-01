@@ -70,7 +70,7 @@
     "Validate SSL certificate": "SSL-certificaat controleren",
     "aliasId": "Alias-ID",
     "blockTime": "Binnen deze tijd wordt hoogstens één waarde vastgelegd. Als de waarde intussen verandert, wordt de nieuwste waarde vastgelegd wanneer de tijd voorbij is. 0 = uit.",
-    "debounce": "Wijzigingen negeren totdat de waarde X milliseconden ongewijzigd blijft",
+    "debounce": "Een waarde wordt pas vastgelegd als deze gedurende deze tijd niet is gewijzigd. 0 = uit.",
     "docker_explanation": "De adapter kan een eigen InfluxDB-server in een Docker-container draaien. Docker moet op deze host geïnstalleerd zijn en de ioBroker-gebruiker moet het mogen gebruiken. De container wordt automatisch aangemaakt en gestart, en de adapter maakt er verbinding mee.",
     "health-check help": "Stuurt regelmatig pings naar de databaseserver om een verbroken verbinding te herkennen.",
     "ignore values above x": "Waarden negeren boven",
