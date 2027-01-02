@@ -52,7 +52,7 @@
     "influxdb_invalid_number": "这不是数字",
     "influxdb_quality": "质量",
     "influxdb_range_all": "所有值",
-    "influxdb_range_end": "至",
+    "influxdb_range_end": "结束时间",
     "influxdb_range_month": "最近 30 天",
     "influxdb_range_start": "开始时间",
     "influxdb_range_year": "最近 365 天",

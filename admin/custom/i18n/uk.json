@@ -52,7 +52,7 @@
     "influxdb_invalid_number": "Це не число",
     "influxdb_quality": "Якість",
     "influxdb_range_all": "Усі значення",
-    "influxdb_range_end": "До",
+    "influxdb_range_end": "Час закінчення",
     "influxdb_range_month": "Останні 30 днів",
     "influxdb_range_start": "Час початку",
     "influxdb_range_year": "Останні 365 днів",
