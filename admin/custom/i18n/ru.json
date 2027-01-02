@@ -52,7 +52,7 @@
     "influxdb_invalid_number": "Это не число",
     "influxdb_quality": "Качество",
     "influxdb_range_all": "Все значения",
-    "influxdb_range_end": "До",
+    "influxdb_range_end": "Время окончания",
     "influxdb_range_month": "Последние 30 дней",
     "influxdb_range_start": "Время начала",
     "influxdb_range_year": "Последние 365 дней",

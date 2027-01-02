@@ -796,6 +796,7 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 	### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+* (@Apollon77) Revised all texts and the translations
 * (@Apollon77) Fixed: the setting "Round real to" of a state had no effect, `getHistory` used only the setting of the instance. The debounce time of a state without its own value is the one of the instance now, like in the history and SQL adapters. The data browser shows "No state matches the filter" if the filter hides all states
 
 ### 5.7.0 (2027-01-02)
