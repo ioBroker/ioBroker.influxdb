@@ -249,6 +249,38 @@ describe('getHistory: ID and start', function () {
                 assert.deepStrictEqual(await read({ round: 2 }, 1), [1.2]);
             });
 
+            it('rounds a locally calculated total only once, after the aggregation', async function () {
+                const ts = Date.UTC(2026, 10, 19, 11);
+                const rows = [0, 1000].map(offset => ({
+                    val: 0.14,
+                    value: 0.14,
+                    _value: 0.14,
+                    time: new Date(ts + offset),
+                    ack: true,
+                    q: 0,
+                }));
+                const isMain = q => q.includes('ORDER BY') || q.includes('sort(');
+                const adapter = connected(dbversion);
+                adapter._client.query = async q => (isMain(q) ? rows : []);
+                adapter._client.queries = async queries => queries.map(q => (isMain(q) ? rows : []));
+                adapter.subscribeForeignStates = () => {};
+                adapter.writeInitialValue = async () => {};
+                adapter.onObjectChange(ID, {
+                    common: { type: 'number', custom: { 'influxdb.0': { enabled: true, round: 1 } } },
+                });
+                const answer = await getHistory(adapter, {
+                    id: ID,
+                    options: { aggregate: 'total', intervalBorders: [ts - 1000, ts + 60_000] },
+                });
+                assert.strictEqual(answer.error, undefined, JSON.stringify(answer));
+                const values = answer.result.filter(({ val }) => val !== null).map(({ val }) => val);
+                assert.ok(values.length, JSON.stringify(answer));
+                assert.ok(
+                    values.every(val => val === 0.3),
+                    JSON.stringify(answer),
+                );
+            });
+
             it('does not enable logging for an ID that is not enabled (#603)', async function () {
                 const adapter = connected(dbversion);
                 const pushed = [];

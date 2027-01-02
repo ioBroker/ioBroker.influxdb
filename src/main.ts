@@ -4969,9 +4969,6 @@ ${!this.config.usetags ? '|> pivot(rowKey:["_time"], columnKey: ["_field"], valu
                                         item.q = qualityFromDB(storedItem.q);
                                     }
 
-                                    if (typeof item.val === 'number' && options.round) {
-                                        item.val = Math.round(item.val * options.round) / options.round;
-                                    }
                                     result.push(item);
                                 }
                             }
