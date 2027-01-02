@@ -757,7 +757,7 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
                     ))}
                     {!points.length && !this.state.loadingPoints ? (
                         <Typography style={{ padding: 16, opacity: 0.7 }}>
-                            {I18n.t(this.state.filter ? 'influxdb_no_data' : 'influxdb_no_datapoints')}
+                            {I18n.t(this.state.filter ? 'influxdb_stats_no_match' : 'influxdb_no_datapoints')}
                         </Typography>
                     ) : null}
                 </List>

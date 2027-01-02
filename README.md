@@ -795,6 +795,9 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+* (@Apollon77) Fixed: the setting "Round real to" of a state had no effect, `getHistory` used only the setting of the instance. The debounce time of a state without its own value is the one of the instance now, like in the history and SQL adapters. The data browser shows "No state matches the filter" if the filter hides all states
+
 ### 5.7.0 (2027-01-02)
 * (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds
 * (@GermanBluefox) Redundant pair with a database on every host (InfluxDB in Docker, `localhost`, or another address for each host): the instance on the second host writes into its own database all the time, and both databases are kept the same

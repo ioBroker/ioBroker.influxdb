@@ -218,6 +218,37 @@ describe('getHistory: ID and start', function () {
                 );
             });
 
+            it('rounds with the setting of the state, else with the setting of the instance', async function () {
+                const ts = Date.UTC(2026, 10, 19, 11);
+                const rows = [{ val: 1.23456, value: 1.23456, _value: 1.23456, time: new Date(ts), ack: true, q: 0 }];
+                const isMain = q => q.includes('ORDER BY') || q.includes('sort(');
+                const options = { aggregate: 'none', start: ts - 1000, end: ts + 60_000 };
+                async function read(custom, requestRound) {
+                    const adapter = connected(dbversion);
+                    adapter.config.round = 10000; // 4 digits, as main() normalizes it
+                    adapter._client.query = async q => (isMain(q) ? rows : []);
+                    adapter._client.queries = async queries => queries.map(q => (isMain(q) ? rows : []));
+                    adapter.subscribeForeignStates = () => {};
+                    adapter.writeInitialValue = async () => {};
+                    if (custom) {
+                        adapter.onObjectChange(ID, {
+                            common: { type: 'number', custom: { 'influxdb.0': { enabled: true, ...custom } } },
+                        });
+                    }
+                    const answer = await getHistory(adapter, {
+                        id: ID,
+                        options: requestRound === undefined ? options : { ...options, round: requestRound },
+                    });
+                    assert.strictEqual(answer.error, undefined, JSON.stringify(answer));
+                    return answer.result.filter(({ val }) => val !== null).map(({ val }) => val);
+                }
+                assert.deepStrictEqual(await read(undefined), [1.2346]);
+                assert.deepStrictEqual(await read({ round: 2 }), [1.23]);
+                assert.deepStrictEqual(await read({ round: '' }), [1.2346]);
+                assert.deepStrictEqual(await read({ round: 2, aliasId: 'alias.0.test' }), [1.23]);
+                assert.deepStrictEqual(await read({ round: 2 }, 1), [1.2]);
+            });
+
             it('does not enable logging for an ID that is not enabled (#603)', async function () {
                 const adapter = connected(dbversion);
                 const pushed = [];
@@ -235,4 +266,23 @@ describe('getHistory: ID and start', function () {
             });
         });
     }
+
+    it('takes the debounce time of the instance if the state has none', function () {
+        for (const [debounceTime, expected] of [
+            [undefined, 500],
+            ['', 500],
+            [0, 0],
+            ['0', 0],
+            [200, 200],
+        ]) {
+            const adapter = connected('1.x');
+            adapter.config.debounceTime = 500;
+            adapter.subscribeForeignStates = () => {};
+            adapter.writeInitialValue = async () => {};
+            adapter.onObjectChange(ID, {
+                common: { type: 'number', custom: { 'influxdb.0': { enabled: true, debounceTime } } },
+            });
+            assert.strictEqual(adapter._influxDPs[ID].debounceTime, expected, String(debounceTime));
+        }
+    });
 });
