@@ -795,7 +795,7 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 5.7.0 (2027-01-02)
 * (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds
 * (@GermanBluefox) Redundant pair with a database on every host (InfluxDB in Docker, `localhost`, or another address for each host): the instance on the second host writes into its own database all the time, and both databases are kept the same
 * (@GermanBluefox) Redundant pair with a common database: after a takeover the new master adds the values that the former one had only in its buffer
@@ -835,11 +835,6 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 ### 5.5.1 (2026-11-23)
 * (GermanBluefox) Fixed connection to InfluxDB 1.x when the password contains "%" (#601)
 * (GermanBluefox) Fixed: InfluxDB 1.x stopped with "Password error" when the password contains umlauts or other characters such as "ä", "ö", "ü" or "ß"
-
-### 5.5.0 (2026-11-23)
-* (GermanBluefox) Added the standard commands of the shared catalog: history.aggregate (one number for a period: min, max, avg, sum, count, delta, first, last, integral, duration) and history.lastChange; getHistory is marked as history.getHistory
-* (GermanBluefox) Fixed: `getHistory` with `id: '*'` (or without ID) answers an error instead of an empty result. InfluxDB keeps one measurement per state and cannot read all states at once; the example in this README that used `'*'` reads one state now
-* (GermanBluefox) Fixed: `getHistory` with an aggregate (e.g. average) and without `start` answers instead of failing with "Invalid time value" (the step was NaN). Like the sql and history adapters, it takes the newest `count` values and builds the intervals from them. An unparsable `start` or `end` is refused with "is not a valid date", a time stamp as text ("1700000000000") is accepted
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
