@@ -380,7 +380,7 @@ function normalizeStateConfig(
         customConfig.blockTime = parseInt(customConfig.blockTime as string, 10) || 0;
     }
 
-    customConfig.debounceTime = parseNumber(customConfig.debounceTime, 0);
+    customConfig.debounceTime = parseNumber(customConfig.debounceTime, parseNumber(defaultConfig.debounceTime));
     customConfig.changesOnly = parseBool(customConfig.changesOnly);
     customConfig.ignoreZero = parseBool(customConfig.ignoreZero);
 
@@ -4126,6 +4126,24 @@ datasources:
         }
     }
 
+    /**
+     * Rounding factor (10^digits) for getHistory: the digits of the request win, then the setting of the
+     * datapoint, then the setting of the instance. Undefined means no rounding.
+     *
+     * @param requested the `round` option of the request (digits after the decimal point)
+     * @param id the ID of the datapoint after the alias mapping, as the key of `_influxDPs`
+     */
+    private getHistoryRound(requested: number | string | null | undefined, id: string): number | undefined {
+        if (requested !== null && requested !== undefined && requested !== '') {
+            const digits = parseInt(String(requested), 10);
+            if (isFinite(digits) && digits >= 0) {
+                return Math.pow(10, digits);
+            }
+        }
+        const configured = this._influxDPs[id]?.round ?? this.config.round;
+        return typeof configured === 'number' ? configured : undefined;
+    }
+
     async getHistoryV1(msg: ioBroker.Message): Promise<void> {
         const startTime = Date.now();
 
@@ -4232,21 +4250,6 @@ datasources:
             options.returnNewestEntries = true;
         }
 
-        if (
-            msg.message.options.round !== null &&
-            msg.message.options.round !== undefined &&
-            msg.message.options.round !== ''
-        ) {
-            msg.message.options.round = parseInt(msg.message.options.round, 10);
-            if (!isFinite(msg.message.options.round) || msg.message.options.round < 0) {
-                options.round = this.config.round as number;
-            } else {
-                options.round = Math.pow(10, parseInt(msg.message.options.round, 10));
-            }
-        } else {
-            options.round = this.config.round as number;
-        }
-
         // Do not create an entry in _influxDPs here: its presence means "logging enabled" for this ID
         const debugLog =
             !!msg.message.options.enableDebugLogs ||
@@ -4256,6 +4259,7 @@ datasources:
         if (id && this._aliasMap[id]) {
             id = this._aliasMap[id];
         }
+        options.round = this.getHistoryRound(msg.message.options.round, id);
 
         if (options.aggregate === 'percentile' && (options.percentile! < 0 || options.percentile! > 100)) {
             this.log.error(`Invalid percentile value: ${options.percentile}, use 50 as default`);
@@ -4652,21 +4656,6 @@ datasources:
             options.returnNewestEntries = true;
         }
 
-        if (
-            msg.message.options.round !== null &&
-            msg.message.options.round !== undefined &&
-            msg.message.options.round !== ''
-        ) {
-            msg.message.options.round = parseInt(msg.message.options.round, 10);
-            if (!isFinite(msg.message.options.round) || msg.message.options.round < 0) {
-                options.round = this.config.round as number;
-            } else {
-                options.round = Math.pow(10, parseInt(msg.message.options.round, 10));
-            }
-        } else {
-            options.round = this.config.round as number;
-        }
-
         // Do not create an entry in _influxDPs here: its presence means "logging enabled" for this ID
         const debugLog =
             !!msg.message.options.enableDebugLogs ||
@@ -4676,6 +4665,7 @@ datasources:
         if (id && this._aliasMap[id]) {
             id = this._aliasMap[id];
         }
+        options.round = this.getHistoryRound(msg.message.options.round, id);
 
         if (options.aggregate === 'percentile' && (options.percentile! < 0 || options.percentile! > 100)) {
             this.log.error(`Invalid percentile value: ${options.percentile}, use 50 as default`);
@@ -4979,9 +4969,6 @@ ${!this.config.usetags ? '|> pivot(rowKey:["_time"], columnKey: ["_field"], valu
                                         item.q = qualityFromDB(storedItem.q);
                                     }
 
-                                    if (typeof item.val === 'number' && options.round) {
-                                        item.val = Math.round(item.val * options.round) / options.round;
-                                    }
                                     result.push(item);
                                 }
                             }
