@@ -52,7 +52,7 @@
     "influxdb_invalid_number": "To nie jest liczba",
     "influxdb_quality": "Jakość",
     "influxdb_range_all": "Wszystkie wartości",
-    "influxdb_range_end": "Do",
+    "influxdb_range_end": "Czas zakończenia",
     "influxdb_range_month": "Ostatnie 30 dni",
     "influxdb_range_start": "Czas rozpoczęcia",
     "influxdb_range_year": "Ostatnie 365 dni",

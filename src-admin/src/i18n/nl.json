@@ -52,7 +52,7 @@
     "influxdb_invalid_number": "Dit is geen getal",
     "influxdb_quality": "Kwaliteit",
     "influxdb_range_all": "Alle waarden",
-    "influxdb_range_end": "Tot",
+    "influxdb_range_end": "Eindtijd",
     "influxdb_range_month": "Laatste 30 dagen",
     "influxdb_range_start": "Starttijd",
     "influxdb_range_year": "Laatste 365 dagen",
