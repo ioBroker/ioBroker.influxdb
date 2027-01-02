@@ -196,18 +196,29 @@ export default class DatabaseInfluxDB2x extends Database {
         this.log.info(
             `Applying retention policy for ${dbName} to ${!retention ? 'infinity' : `${retention} seconds`}. Shard Group Duration (calculated): ${shardGroupDuration} seconds`,
         );
-        await this.bucketsApi.patchBucketsID({
-            bucketID: this.bucketIds[dbName],
-            body: {
-                retentionRules: [
-                    {
-                        type: 'expire',
-                        everySeconds: retention,
-                        shardGroupDurationSeconds: shardGroupDuration,
-                    },
-                ],
-            },
-        });
+        const setRetention = (shardGroupDurationSeconds?: number): Promise<unknown> =>
+            this.bucketsApi.patchBucketsID({
+                bucketID: this.bucketIds[dbName],
+                body: {
+                    retentionRules: [
+                        {
+                            type: 'expire',
+                            everySeconds: retention,
+                            ...(shardGroupDurationSeconds !== undefined && { shardGroupDurationSeconds }),
+                        },
+                    ],
+                },
+            });
+        try {
+            await setRetention(shardGroupDuration);
+        } catch (error) {
+            // "specifying shard-group duration is not supported": InfluxDB Cloud chooses it by itself (#313)
+            if (!/shard.?group.*not supported/i.test(String(error))) {
+                throw error;
+            }
+            this.log.debug(`${error}. Setting only the retention`);
+            await setRetention();
+        }
     }
 
     async createDatabase(dbname: string): Promise<void> {

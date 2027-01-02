@@ -446,14 +446,13 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
         this.setState({ selected: point, page: 0, rows: [], total: 0, checked: [] }, () => void this.loadRows());
     }
 
-    /** Convert the entered value into the type of the datapoint */
+    /** Convert the entered value into the type of the datapoint. NaN if it is no number, but has to be one */
     parseValue(value: string): number | string | boolean | null {
         if (value === '') {
             return null;
         }
         if (this.state.selected?.type === 'Number') {
-            const parsed = parseFloat(value.replace(',', '.'));
-            return isNaN(parsed) ? 0 : parsed;
+            return value.trim() ? Number(value.replace(',', '.')) : NaN;
         }
         if (this.state.selected?.type === 'Boolean') {
             return value === 'true' || value === '1';
@@ -1119,6 +1118,8 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
         if (!dialog) {
             return null;
         }
+        const val = this.parseValue(dialog.val);
+        const isInvalid = typeof val === 'number' && !isFinite(val);
 
         return (
             <Dialog
@@ -1143,6 +1144,8 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
                             label={I18n.t('influxdb_value')}
                             value={dialog.val}
                             autoFocus
+                            error={isInvalid}
+                            helperText={isInvalid ? I18n.t('influxdb_invalid_number') : undefined}
                             onChange={e => this.setState({ entryDialog: { ...dialog, val: e.target.value } })}
                         />
                     )}
@@ -1164,6 +1167,7 @@ export default class DataBrowser extends ConfigGeneric<ConfigGenericProps, DataB
                     <Button
                         variant="contained"
                         color="primary"
+                        disabled={isInvalid}
                         onClick={() => void this.saveEntry()}
                     >
                         {I18n.t('influxdb_save')}

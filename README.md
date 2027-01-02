@@ -27,7 +27,7 @@ When doing custom queries via the "query" message, you can use InfluxQL to selec
 Since 2.0 of the adapter also InfluxDB 2.x is supported which works a bit different.
 Here beside the Host-IP and Port the following data are required:
 * **Organization**: You need to create an organization on the commandline/WebUI and need to enter the name or ID of that organization here. If you created one Organization when doing the InfluxDB-setup, you have created an initial organization and can use this here, else use `influx org list` to see available organizations.
-* **Authentication Token**: You must create an authentication token that has sufficient rights to allow the adapter to perform all necessary actions! To create a token with only minimal permissions for a single bucket, go to the WebUI and select: "API Tokens" --> "Generate API Token" --> "Custom API Token", select read/write permissions for the bucket and read permissions for "All Orgs" and "All Users". Alternatively you can generate an "All Access" token, which will grant all permissions for ALL buckets of given organization.
+* **Token** (authentication token): You must create an authentication token that has sufficient rights to allow the adapter to perform all necessary actions! To create a token with only minimal permissions for a single bucket, go to the WebUI and select: "API Tokens" --> "Generate API Token" --> "Custom API Token", select read/write permissions for the bucket and read permissions for "All Orgs" and "All Users". Alternatively you can generate an "All Access" token, which will grant all permissions for ALL buckets of given organization.
 
 You can also define a database name - this is used as a Bucket. The default is `iobroker`. On the first adapter start, this bucket is created in the configured organization.
 
@@ -37,7 +37,7 @@ When doing custom queries via the "query" message, you can use Flux queries to s
 For `Influx 1.x` state value, as well as associated metadata fields (`q`, `ack` and `from`) are stored as fields within InfluxDB. When using Flux-commands to retrieve this data (instead of `InfluxQL`) the data is returned in separate tables, which makes it more difficult to view the data in a joined way when using external database clients or Influx CLI `query` command. This is by design, as Influx only supports one field per data-point.
 
 With `Influx 2.x` and `3.x` it is now also possible, to store this metadata-information besides the actual value of the state as Influx Tags. Tags are indexed and allow for faster search queries. In addition, they are closely linked to the measurement stored within the db, meaning they will be returned in one table with the queried measurement which makes them much easier to handle, when used outside this adapter. There are limitations with this, however:
-- The use of tags for metadata needs to be enabled under `Advanced Settings`. It is disabled by default.
+- The use of tags for metadata needs to be enabled with `Store metadata as tags instead of fields` under `Expert settings`. It is disabled by default.
 - If you decide to use tags, you cannot continue to use old measurements that were gathered with Influx 1.x, as they are stored in fields.
 - Attempting to use an existing database that was set up without enabling the Tag-feature will cause the adapter to fail to initialize, and you will see an error message about it in the log.
   - This also is valid the other way: Once you start using the Tag-feature in a new database, you cannot switch back to using fields for this database.
@@ -46,8 +46,8 @@ With `Influx 2.x` and `3.x` it is now also possible, to store this metadata-info
 ### InfluxDB 3.x
 InfluxDB 3 (Core and Enterprise) is supported. It has no organizations and no buckets, so the settings are the simplest of all three versions:
 * **Host, port, protocol**: InfluxDB 3 listens on port `8181` by default.
-* **Authentication Token**: a token that may write to and read from the database. Create one with `influxdb3 create token --admin` (or a database token). If the server runs without authentication (`--without-auth`) leave the field empty.
-* **DB Name**: the name of the database. The default is `iobroker`. The adapter creates it on the first start (a token that is not allowed to create databases is fine: the first write creates it).
+* **Token** (authentication token): a token that may write to and read from the database. Create one with `influxdb3 create token --admin` (or a database token). If the server runs without authentication (`--without-auth`) leave the field empty.
+* **Database name**: the name of the database. The default is `iobroker`. The adapter creates it on the first start (a token that is not allowed to create databases is fine: the first write creates it).
 * **Path** and **Validate SSL certificate** work as for 2.x.
 
 The adapter writes with the InfluxDB line protocol over HTTP (`/api/v3/write_lp`) and reads with **InfluxQL** over HTTP (`/api/v3/query_influxql`), the same way as for 1.x. No additional client library is needed. The [metadata-as-tags](#store-metadata-information-as-tags-instead-of-fields) and the [custom tags](#custom-tags) work as for 2.x.
@@ -58,12 +58,12 @@ What InfluxDB 3 cannot do, and what the adapter does about it:
 
 | Function | With InfluxDB 3.x |
 |---|---|
-| Retention | Supported: `Storage retention` is applied to the database with `PUT /api/v3/configure/database` on every start, like for the other versions. A retention that was set on the server (e.g. with `influxdb3 update database --retention-period`) is overwritten by the adapter setting; choose `infinite` and set it on the server if you prefer that. |
+| Retention | Supported: `Storage retention` is applied to the database with `PUT /api/v3/configure/database` on every start, like for the other versions. A retention that was set on the server (e.g. with `influxdb3 update database --retention-period`) is overwritten by the adapter setting; choose `Keep forever` and set it on the server if you prefer that. |
 | `delete` / `deleteRange` | Not supported: InfluxDB 3 can not delete single values or a time range. The commands answer with an error and are not listed in `features`. |
 | `deleteAll` and the cleanup of orphaned datapoints | Supported. The whole measurement (table) is deleted. InfluxDB 3 keeps the name of a deleted table in its catalog, renamed to `<name>-YYYYMMDDTHHMMSS`; the adapter does not show these leftovers. |
 | `update` | Supported when `q`, `ack` and `from` are stored as fields: a value with the same time replaces the old one. Not supported with metadata as tags, as the tags are part of the series. |
 | Number of series (Statistics tab) | Unknown, the column stays empty. |
-| Write latency | InfluxDB 3 answers a write after the next write-ahead-log flush, which takes about a second. The adapter awaits the direct write of a value (`Buffer Datapoints` = 0), so by default it writes single values with `no_sync`: the answer comes at once and rejected values are still reported, but the value is readable and durable up to a second later. Enable `Wait for the database to store each value` (Expert Settings, `syncWrites`) to wait for the flush instead; single values then take about a second each, so prefer a buffer in that case. Batches (buffer flushes) are always written the regular way. |
+| Write latency | InfluxDB 3 answers a write after the next write-ahead-log flush, which takes about a second. The adapter awaits the direct write of a value (`Write buffer (values)` = 0), so by default it writes single values with `no_sync`: the answer comes at once and rejected values are still reported, but the value is readable and durable up to a second later. Enable `Wait for the database to store each value` (Expert settings, `syncWrites`) to wait for the flush instead; single values then take about a second each, so prefer a buffer in that case. Batches (buffer flushes) are always written the regular way. |
 | Limits of InfluxDB 3 Core | At most 2000 tables in all databases and 500 columns per table. The adapter writes one measurement (table) per datapoint, so Core can log at most about 2000 datapoints. InfluxDB 3 Enterprise has higher, configurable limits. |
 | Types | InfluxDB 3 fixes the type of a field per measurement like the other versions. A type conflict is handled as before (the value is converted and the datatype of the datapoint is pinned). |
 
@@ -82,7 +82,7 @@ from(bucket: "iobroker")
 Please note:
 - The names `value`, `q`, `ack`, `from` and `time` as well as names starting with `_` are reserved and can not be used. Rows without name or value are ignored. Ignored tags are reported as warning in the log.
 - InfluxDB identifies a series by the measurement and all of its tags. Changing the tags of a datapoint therefore starts a new series, the values written before keep their old tags. With InfluxDB 2.x an aggregated `getHistory` over a time range in which the tags changed aggregates each series on its own, so such a range can contain two values per interval - one of the old and one of the new series. Add the tags before logging starts if you want to avoid this.
-- Every datapoint is still written into a measurement of its own (its ID or its `Alias-ID`). Using the same `Alias-ID` for several active datapoints is not supported.
+- Every datapoint is still written into a measurement of its own (its ID or its `Alias ID`). Using the same `Alias ID` for several active datapoints is not supported.
 
 Custom tags can also be set via JavaScript with the `enableHistory` message (see [below](#enable)):
 
@@ -126,7 +126,7 @@ Prepare the new server first: create a token (`influxdb3 create token --admin`),
      -H "Authorization: Bearer <token>" --data-binary @data.lp
    ```
 
-The metadata `q`, `ack` and `from` are stored as fields in 1.x, so keep `Store metadata information as tags` **disabled** in the adapter.
+The metadata `q`, `ack` and `from` are stored as fields in 1.x, so keep `Store metadata as tags instead of fields` **disabled** in the adapter.
 
 #### From InfluxDB 2.x
 
@@ -136,7 +136,7 @@ The metadata `q`, `ack` and `from` are stored as fields in 1.x, so keep `Store m
    ```
 2. Write the file as shown above for 1.x.
 
-Keep the adapter setting `Store metadata information as tags` as it was in 2.x: with tags enabled the export contains `q`, `ack` and `from` as tags, otherwise as fields. A database must not be mixed - the adapter refuses to start if the stored metadata does not match the setting.
+Keep the adapter setting `Store metadata as tags instead of fields` as it was in 2.x: with tags enabled the export contains `q`, `ack` and `from` as tags, otherwise as fields. A database must not be mixed - the adapter refuses to start if the stored metadata does not match the setting.
 
 #### Notes
 - A large export has to be sent in several requests, e.g. split the file with `split -l 200000 data.lp part-` and write the parts one after the other. A line that is rejected (e.g. because of a type conflict inside the data) is reported with `accept_partial=true`; the remaining lines are stored.
@@ -174,11 +174,11 @@ unlimited). After that, no points are written until the next update, so a dead s
 constant line. The time the adapter was stopped is never filled with a held value.
 
 On stop, the value of the running interval is written and the state of the aggregation is saved together with the
-buffer (`influxdata.json`); after a restart the interval is continued. With aggregation, de-bounce time, block time
-and "log changes only" are not used. The message `getAggregationStatus` returns the state of every aggregation.
+buffer (`influxdata.json`); after a restart the interval is continued. With aggregation, debounce time, block time
+and "Record changes only" are not used. The message `getAggregationStatus` returns the state of every aggregation.
 
 ## Retention Policy
-While Influx 1.x supports the concept of multiple **retention policies** for one database, Influx 2 by design allows only one **retention period** per bucket. Therefore, it is only possible to set one policy for the whole database/bucket with this adapter via _Default Settings -> Storage retention_. The retention selected here will be applied on the fly and can be changed at any time. Retention policies set by the adapter will never be deleted, but instead altered if required, as otherwise Influx 1.x would delete all data that the policy applied to.
+While Influx 1.x supports the concept of multiple **retention policies** for one database, Influx 2 by design allows only one **retention period** per bucket. Therefore, it is only possible to set one policy for the whole database/bucket with this adapter via _Default settings -> Storage retention_. The retention selected here will be applied on the fly and can be changed at any time. Retention policies set by the adapter will never be deleted, but instead altered if required, as otherwise Influx 1.x would delete all data that the policy applied to.
 
 With InfluxDB 3.x the setting is applied to the database as its retention period, see [InfluxDB 3.x](#influxdb-3x).
 
@@ -239,7 +239,7 @@ Enable authentication by editing /etc/influxdb/influxdb.conf:
 
 ### Login from the central credential storage (optional)
 Since admin 7.9.0, logins can be stored centrally under Settings → Credentials. Instead of entering the login in the instance settings,
-such a credential can be selected in the field "Credentials":
+such a credential can be selected in the field "Stored credentials":
 - InfluxDB 1.x uses the login and the password of the credential.
 - InfluxDB 2.x and 3.x use the key of the credential (or, if it has no key, its password) as token.
 
@@ -258,7 +258,7 @@ The container is created with these fixed values:
 
 | Setting           | Value                                      |
 |-------------------|--------------------------------------------|
-| URL               | `http://<ioBroker-host>:8086`              |
+| URL               | `http://<ioBroker-host>:8086` (default port) |
 | User / password   | `iobroker` / `iobroker`                    |
 | Organization      | `iobroker`                                 |
 | Bucket            | `iobroker`                                 |
@@ -278,24 +278,24 @@ If InfluxDB runs in Docker (see above), the adapter can start Grafana in Docker 
 1. Open `http://<ioBroker-host>:3000` in the browser - or simply click the _Grafana_ tile on the intro page of admin (also shown as link in the instance list). The adapter adds this link when Grafana is enabled and restarts its instance once for it. The port can be changed in the panel _Grafana Docker_. Grafana listens on all interfaces by default (`0.0.0.0`); set **Start container on IP** to `127.0.0.1` if it should only be reachable from the host itself.
 2. Log in with
    - **user: `admin`**
-   - **password: `iobroker`** - or the value of **Admin security password** in the panel _Grafana Docker_, if it was changed before the first start.
+   - **password: `iobroker`** - or the value of **Grafana admin password** in the panel _Grafana Docker_, if it was changed before the first start.
 3. Grafana asks to set a new password. Set one or click _Skip_.
 
-**The admin password is only applied on the very first start of the container**, when Grafana creates its database. Changing **Admin security password** in the adapter settings later has no effect, and a password changed in Grafana is not shown in the adapter settings. If you forgot it, reset it on the ioBroker host:
+**The admin password is only applied on the very first start of the container**, when Grafana creates its database. Changing **Grafana admin password** in the adapter settings later has no effect, and a password changed in Grafana is not shown in the adapter settings. If you forgot it, reset it on the ioBroker host:
 
 ```bash
 docker ps --filter name=grafana --format '{{.Names}}'     # shows the container name, e.g. iob_influxdb_0_grafana
 docker exec -it iob_influxdb_0_grafana grafana cli admin reset-admin-password <new-password>
 ```
 
-The option **Enable user sign-ups** shows a _Sign up_ link on the login page, where everybody who can open Grafana can create a user. Disable it if Grafana is reachable from your network.
+The option **Allow new users to sign up** shows a _Sign up_ link on the login page, where everybody who can open Grafana can create a user. Disable it if Grafana is reachable from your network.
 
 #### The data source
 The data source `InfluxDB` is already present and set as default (_Connections → Data sources_). It uses the query language **Flux**, organization `iobroker` and bucket `iobroker`, and connects to the InfluxDB container inside the docker network, independent of the port configured for the host. The adapter writes this data source anew on every start, so it can not be edited in Grafana. You can add data sources of your own next to it.
 
 #### The first dashboard
 1. _Dashboards → New → New dashboard → Add visualization_ and select the data source `InfluxDB`.
-2. Switch the query editor to _Code_ (if shown) and enter a Flux query. Every datapoint is stored in a measurement named like its ID (or its `Alias-ID`), the value is in the field `value`:
+2. Switch the query editor to _Code_ (if shown) and enter a Flux query. Every datapoint is stored in a measurement named like its ID (or its `Alias ID`), the value is in the field `value`:
 
    ```
    from(bucket: "iobroker")
@@ -328,20 +328,40 @@ The query from [The first dashboard](#the-first-dashboard) works for InfluxDB 2.
 SELECT mean("value") FROM "system.adapter.admin.0.memRss" WHERE $timeFilter GROUP BY time($__interval) fill(previous)
 ```
 
-## Default Settings
-- **Debounce Time** - Protection against unstable values to make sure that only stable values are logged when the value did not change in the defined amount of Milliseconds. ATTENTION: If values change more often then this setting effectively no value will be logged (because any value is unstable)
-- **Blocktime** - Defines for how long after storing the last value no further value is stored. A value received meanwhile is not lost: when the given time in Milliseconds is over, the newest of them is logged (with its original timestamp) if it fulfills all other checks and differs from the last logged value. Values excluded by the "ignore" settings never replace it.
+## Default settings
+- **Debounce time (ms)** - Protection against unstable values to make sure that only stable values are logged when the value did not change in the defined amount of Milliseconds. ATTENTION: If values change more often then this setting effectively no value will be logged (because any value is unstable)
+- **Block time (ms)** - Defines for how long after storing the last value no further value is stored. A value received meanwhile is not lost: when the given time in Milliseconds is over, the newest of them is logged (with its original timestamp) if it fulfills all other checks and differs from the last logged value. Values excluded by the "ignore" settings never replace it.
 - **Record changes only** - This function makes sure that only changed values are logged if they fulfill other checks (see below). Same values will not be logged.
-- **still record the same values (seconds)** - When using "Record changes only" you can set a time interval in seconds here after which also unchanged values will be re-logged into the DB. You can detect the values re-logged by the adapter with the "from" field.
-- **Minimum difference from last value** - When using "Record changes only" you can define the required minimum difference between the new value and the last value. If this is not reached the value is not recorded.
-- **ignore 0 or null values (==0)** - You can define if 0 or null values should be ignored.
-- **ignore values below zero (<0)** - You can define if values below zero should be ignored.
-- **Disable charting optimized logging of skipped values** - By default, the adapter tries to record the values for optimized charting. This can mean that additional values (that e.g. not fulfilled all checks above) are logged automatically. If this is not wanted, you can disable this feature.
-- **Alias-ID** - You can define an alias for the ID. This is useful if you have changed a device and want to have continuous data logging. Please consider switching to real alias States in teh future!
+- **Record the same value again after (s)** - When using "Record changes only" you can set a time interval in seconds here after which also unchanged values will be re-logged into the DB. You can detect the values re-logged by the adapter with the "from" field.
+- **Minimum difference from the last recorded value** - When using "Record changes only" you can define the required minimum difference between the new value and the last value. If this is not reached the value is not recorded.
+- **Ignore 0 and null values** - You can define if 0 or null values should be ignored.
+- **Ignore values below** / **Ignore values above** - For numbers you can define limits; values below or above them are ignored.
+- **Disable chart-optimized recording of skipped values** - By default, the adapter tries to record the values for optimized charting. This can mean that additional values (that e.g. not fulfilled all checks above) are logged automatically. If this is not wanted, you can disable this feature.
+- **Alias ID** - You can define an alias for the ID. This is useful if you have changed a device and want to have continuous data logging. Please consider switching to real alias States in teh future!
 - **Storage retention** - How many values in the past will be stored on disk. Data are deleted when the time is reached as soon as new data should be stored for a datapoint.
-- **Enable enhanced debug logs for the datapoint** - If you want to see more detailed logs for this datapoint, you can enable this option. You still need to enable "debug" loglevel for these additional values to be visible! This helps in debugging issues or understanding why the adapter is logging a value (or not).
+- **Enable enhanced debug logs for the state** - If you want to see more detailed logs for this datapoint, you can enable this option. You still need to enable "debug" loglevel for these additional values to be visible! This helps in debugging issues or understanding why the adapter is logging a value (or not).
 
 Most of these values can be pre-defined in the instance settings and are then pre-filled or used for the datapoint.
+
+## Redundant pair of js-controller
+In a [redundant pair](https://github.com/ioBroker/ioBroker.js-controller/blob/master/doc/redundancy.md) the instance also runs on the second host. What it does there depends on the database:
+
+| Database                              | Second host                                           | After a takeover                                                        |
+|---------------------------------------|-------------------------------------------------------|-------------------------------------------------------------------------|
+| Every host has its own one, see below | Writes all values into its own database, all the time | Nothing is missing                                                      |
+| A common one, e.g. on a NAS           | Keeps the changes of the last 20 minutes in memory    | Writes the values that the former master may have had only in its buffer |
+
+Every host has its own database
+- with InfluxDB in Docker that is started by this adapter. The containers run on both hosts then
+- if the host is `localhost` or `127.0.0.1`
+- if host, port, path, database name or organization are different on both hosts. Admin has a field for each host in the settings of the instance for the redundancy
+
+js-controller keeps these databases the same: if a host was off, the instance gets the values of this time from the other host as soon as both are there. The first time it gets everything. `storeState`, `update`, `delete`, `deleteRange`, `deleteAll`, `destroy` and the cleanup of the data browser change both databases. Points of other programs only reach the database they are written into, except in a time that js-controller copies.
+
+Limits:
+- With a common database the buffer should be written at least every 20 minutes (`Flush interval`, 10 minutes by default).
+- With a common database and an aggregation into intervals of 30 minutes or 1 hour, the interval in which the master fails only has the values of the last 20 minutes.
+- Between the databases of both hosts value, time, `ack`, `q` and `from` of a point are copied, and the tags of the settings of the datapoint. Other fields and tags are not.
 
 ## Messages for scripts and AI agents
 `sendTo('influxdb.0', 'help', {})` answers `{help, commands}`: a description of all messages and of the measurement layout for AI agents (e.g. ioBroker.pi-agent) and script authors, and the list of all commands with `write: true` for the ones that change something.
@@ -507,7 +527,7 @@ This function can also be used to convert data from other History adapters like 
 
 A successful response does not mean that the data is really written out to the disk. It just means that they were processed.
 
-The given ids are not checked against the ioBroker database and do not need to be set up or enabled there. If own IDs are used without settings, then the "rules" parameter is not supported and will result in an error. The default "Maximal number of stored in RAM values" is used for such IDs.
+The given ids are not checked against the ioBroker database and do not need to be set up or enabled there. If own IDs are used without settings, then the "rules" parameter is not supported and will result in an error.
 
 The Message can have one of the following three formats:
 * one ID and one state object
@@ -540,7 +560,7 @@ sendTo('influxdb.0', 'storeState', [
 ], result => console.log('added'));
 ```
 
-Additionally, you can add attribute `rules: true` in a message to activate all rules, like `counter`, `changesOnly`, `de-bounce` and so on
+Additionally, you can add attribute `rules: true` in a message to activate all rules, like `changesOnly`, `debounceTime`, `blockTime` and so on
 
 In case of errors, an array with all single error messages is returned and also a successCount to see how many entries were stored successfully.
 
@@ -594,7 +614,7 @@ sendTo('influxdb.0', 'update', [
 ], result => console.log('deleted'));
 ```
 
-`ts` is mandatory. At least one other flag must be included in a state object.
+`ts` is mandatory. At least one other flag must be included in a state object. A new `val` gets the type of the stored value. If this is not possible, the adapter answers with an error and changes nothing.
 
 ## Flush Buffers
 If you want to flush the buffers for one or all data points to the Database, you can use the build in system function `flushBuffer`:
@@ -616,8 +636,6 @@ sendTo('influxdb.0', 'enableHistory', {
     options: {
         changesOnly:  true,
         debounce:     0,
-        retention:    31536000,
-        maxLength:    3,
         changesMinDelta: 0.5,
         aliasId: ''
     }
@@ -657,8 +675,6 @@ sendTo('influxdb.0', 'getEnabledDPs', {}, function (result) {
         'system.adapter.influxdb.0.memRss': {
             changesOnly: true,
             debounce: 0,
-            retention: 31536000,
-            maxLength: 3,
             changesMinDelta: 0.5,
             enabled: true,
             changesRelogInterval: 0,
@@ -672,7 +688,7 @@ sendTo('influxdb.0', 'getEnabledDPs', {}, function (result) {
 ## Data browser and export
 
 The **Data browser** tab of the instance configuration shows the values stored for a datapoint exactly as
-they are in the database, and lets you insert, edit and delete single values.
+they are in the database, and lets you insert, edit and delete single values (InfluxDB 3.x cannot delete single values).
 
 The export button in its toolbar writes all values of the selected datapoint in the selected time range
 into a file, oldest first:
@@ -700,11 +716,11 @@ and needs the memory of the browser for the whole file.
 The **Statistics** tab of the instance configuration lists every datapoint the database contains, with its
 number of values, the oldest and the newest value, the number of series and a status:
 
-| Status            | Meaning                                                                                  |
-|-------------------|------------------------------------------------------------------------------------------|
-| `active`          | the state exists and this instance logs it                                               |
-| `loggingDisabled` | the state still exists, but its logging is switched off - the history is still reachable |
-| `objectMissing`   | the state was deleted in ioBroker, so nothing can reach its history any more             |
+| Status                                     | Meaning                                                                                  |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `active` (shown as "logged")               | the state exists and this instance logs it                                               |
+| `loggingDisabled` (shown as "logging off") | the state still exists, but its logging is switched off - the history is still reachable |
+| `objectMissing` (shown as "state deleted") | the state was deleted in ioBroker, so nothing can reach its history any more             |
 
 Two things are worth knowing about the numbers:
 
@@ -779,6 +795,23 @@ sendTo('influxdb.0', 'cleanupOrphaned', {
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+* (@GermanBluefox) Redundant pair of js-controller: supports the mode `warm`. The instance already runs on the second host and takes over within a few seconds
+* (@GermanBluefox) Redundant pair with a database on every host (InfluxDB in Docker, `localhost`, or another address for each host): the instance on the second host writes into its own database all the time, and both databases are kept the same
+* (@GermanBluefox) Redundant pair with a common database: after a takeover the new master adds the values that the former one had only in its buffer
+* (@Apollon77) Revised all texts and the translations
+* (@GermanBluefox) Fixed: `getHistory` of InfluxDB 2.x returned not more than 500 values for the aggregates `none` and `onchange` if only `limit` was given (#391)
+* (@GermanBluefox) Fixed: if `q`, `ack` and `from` are stored as tags, `getHistory` returned `ack` and `q` as text, so `ack` counted always as true (#340)
+* (@GermanBluefox) Fixed: `update` deleted the old value although the new one could not be stored. The new value now gets the type of the stored one, and it is refused before anything is deleted if this is not possible (#333)
+* (@GermanBluefox) Fixed: 0, null and values outside of the limits were logged on the start and by the timed relog although they have to be ignored (#423)
+* (@GermanBluefox) Fixed: with more than 24 days for "Record the same value again after" the value was logged without a pause after the start (#324)
+* (@GermanBluefox) Fixed: the retention could not be set in InfluxDB Cloud (#313)
+* (@GermanBluefox) Fixed: the detected data type was not saved for datapoints with an alias ID
+* (@GermanBluefox) Fixed: the data browser stored 0 if the entered text was not a number. Such a text cannot be saved now
+* (@GermanBluefox) The setting "Round real to" is only in the default settings now, it was in two tabs (#318)
+* (@GermanBluefox) Adapter requires node.js >= 22.22.2 now
+* (@GermanBluefox) Updated packages (`@iobroker/adapter-core` 4.0)
+
 ### 5.6.1 (2026-12-23)
 * (seaspotter) Fixed: measurement names with spaces or commas were escaped twice with `influx` 5.13.1, so every write was rejected with `400 Bad Request: incorrect influx line` (e.g. by VictoriaMetrics). Requires `influx` 5.13.1 or newer now
 * (GermanBluefox) Fixed: the adapter tried to start Grafana in Docker although InfluxDB in Docker was switched off. The checkbox of Grafana is hidden then, so it could not be switched off in the settings. Grafana is now switched off in this case, and its container is stopped if it still runs. Its data stay in the Docker volume

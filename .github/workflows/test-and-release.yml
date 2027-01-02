@@ -137,10 +137,11 @@ jobs:
                   sudo influx setup --org test-org --bucket test-bucket --username test-user --password test-password --token test-token --force
                   sudo influx config list
                   AUTHTOKEN=$(sudo influx auth create --read-buckets --read-checks --read-dashboards --read-dbrps --read-notificationEndpoints --read-notificationRules --read-orgs --read-tasks --read-telegrafs --read-user --write-buckets --write-checks --write-dashboards --write-dbrps --write-notificationEndpoints --write-notificationRules --write-orgs --write-tasks --write-telegrafs --write-user --org test-org --token test-token --json --hide-headers)
-                  AUTHTOKEN="${AUTHTOKEN//'%'/'%25'}"
-                  AUTHTOKEN="${AUTHTOKEN//$'\n'/'%0A'}"
-                  AUTHTOKEN="${AUTHTOKEN//$'\r'/'%0D'}"
-                  echo "::set-output name=AUTHTOKEN::$AUTHTOKEN"
+                  {
+                      echo 'AUTHTOKEN<<END_OF_TOKEN'
+                      echo "$AUTHTOKEN"
+                      echo 'END_OF_TOKEN'
+                  } >> "$GITHUB_OUTPUT"
                   sudo influx org list --token test-token
                   sudo influx bucket list --token test-token
                   sudo influx auth list --user test-user --token test-token --org test-org
